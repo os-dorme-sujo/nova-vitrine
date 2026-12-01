@@ -1,0 +1,217 @@
+export const $ = (sel, root = document) => root.querySelector(sel);
+
+export const esc = (v) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// Valores monetários sempre em centavos (inteiros) para evitar erro de ponto flutuante.
+export const brl = (cents) => (Number(cents) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const toCents = (v) => Math.round(Number(v) * 100);
+export const fromCents = (c) => (c / 100).toFixed(2);
+export const digits = (v) => String(v ?? '').replace(/\D/g, '');
+
+export function safeUrl(v) {
+  try {
+    const u = new URL(String(v).trim());
+    return u.protocol === 'https:' ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+
+// Imagem aceita na vitrine: URL https ou data URL raster (JPEG/PNG/WebP) gerado pelo upload local.
+const DATA_IMG = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+export function safeImg(v) {
+  const s = String(v ?? '').trim();
+  return s.startsWith('data:') ? (DATA_IMG.test(s) ? s : '') : safeUrl(s);
+}
+
+/* ---------- Campo de moeda (BRL) ---------- */
+
+const MAX_MONEY_DIGITS = 9; // até R$ 9.999.999,99
+
+// Lê só os dígitos digitados e devolve centavos inteiros (ou null se o campo estiver vazio).
+export function parseMoney(v) {
+  const d = digits(v).slice(0, MAX_MONEY_DIGITS);
+  return d ? Number(d) : null;
+}
+
+// Digitar 2200 mostra "R$ 22,00". O valor salvo vem de parseMoney (centavos), nunca do texto formatado.
+export function bindMoney(root) {
+  root.querySelectorAll('input[data-money]').forEach((input) => {
+    const apply = () => {
+      const cents = parseMoney(input.value);
+      input.value = cents === null ? '' : brl(cents);
+    };
+    input.addEventListener('input', () => {
+      apply();
+      input.setSelectionRange?.(input.value.length, input.value.length);
+    });
+    apply();
+  });
+}
+
+/* ---------- Upload local de imagem (FileReader + canvas) ---------- */
+
+// O documento do Firestore aceita no máximo 1 MiB. Por isso a imagem não é gravada como veio:
+// ela é lida com FileReader, redimensionada e recomprimida em JPEG até caber no orçamento abaixo.
+export const IMG_LIMITS = {
+  max: 5, side: 900, chars: 100_000, thumbSide: 320, thumbChars: 24_000,
+  fileBytes: 20 * 1024 * 1024, docChars: 900_000,
+};
+
+const readAsDataURL = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result));
+  reader.onerror = () => reject(new UserError(`Não foi possível ler "${file.name}".`));
+  reader.readAsDataURL(file);
+});
+
+const loadImage = (src, name) => new Promise((resolve, reject) => {
+  const img = new Image();
+  img.onload = () => resolve(img);
+  img.onerror = () => reject(new UserError(`"${name}" não é uma imagem compatível. Use JPG, PNG ou WebP.`));
+  img.src = src;
+});
+
+function encodeJpeg(img, maxSide, maxChars) {
+  const w0 = img.naturalWidth;
+  const h0 = img.naturalHeight;
+  if (!w0 || !h0) throw new UserError('Imagem inválida.');
+  for (let side = maxSide; side >= 240; side = Math.round(side * 0.8)) {
+    const scale = Math.min(1, side / Math.max(w0, h0));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w0 * scale));
+    canvas.height = Math.max(1, Math.round(h0 * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FFFFFF'; // JPEG não tem transparência
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (let q = 0.82; q >= 0.42; q -= 0.08) {
+      const out = canvas.toDataURL('image/jpeg', q);
+      if (out.length <= maxChars) return out;
+    }
+  }
+  throw new UserError('Não foi possível reduzir esta imagem ao tamanho permitido. Tente outra foto.');
+}
+
+export async function imageFileToDataUrl(file) {
+  if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+    throw new UserError(`"${file.name}" não é um arquivo de imagem compatível.`);
+  }
+  if (file.size > IMG_LIMITS.fileBytes) throw new UserError(`"${file.name}" tem mais de 20 MB.`);
+  const img = await loadImage(await readAsDataURL(file), file.name);
+  return encodeJpeg(img, IMG_LIMITS.side, IMG_LIMITS.chars);
+}
+
+// Miniatura da imagem principal: usada nos cards, no carrinho e na tabela, sem baixar a foto inteira.
+export async function makeThumb(dataUrl) {
+  return encodeJpeg(await loadImage(dataUrl, 'imagem'), IMG_LIMITS.thumbSide, IMG_LIMITS.thumbChars);
+}
+
+export const effPrice = (p) => (p.promoPrice > 0 && p.promoPrice < p.price ? p.promoPrice : p.price);
+export const discountPct = (p) => Math.round((1 - effPrice(p) / p.price) * 100);
+
+export const fmtDate = (ts) =>
+  ts?.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '...';
+
+export const STATUS_FLOW = ['pendente', 'confirmado', 'separando', 'enviado', 'entregue'];
+export const STATUS_ALL = [...STATUS_FLOW, 'cancelado'];
+export const STATUS_LABEL = {
+  pendente: 'Pendente', confirmado: 'Confirmado', separando: 'Em separação',
+  enviado: 'Enviado', entregue: 'Entregue', cancelado: 'Cancelado',
+};
+
+export const markSvg = (cls = 'mark') =>
+  `<svg class="${cls}" viewBox="258 252 508 520" aria-hidden="true" focusable="false"><path class="mark-a" d="M258 252 466 344V654L258 772Z"/><path class="mark-b" d="M766 252 558 344V654L766 772Z"/></svg>`;
+
+export const notFoundHtml = `<section class="page empty"><h1>Não encontrado</h1><p>Esta página não existe ou foi removida.</p><a class="btn btn-primary" href="#/">Voltar para as lojas</a></section>`;
+export const errorHtml = `<section class="page empty"><h1>Não foi possível carregar</h1><p>Verifique sua conexão e tente novamente.</p><a class="btn btn-primary" href="#/">Ir para o início</a></section>`;
+
+// CPF e CNPJ: validação dos dígitos verificadores.
+export function isCPF(v) {
+  const d = digits(v);
+  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+  const calc = (n) => {
+    let s = 0;
+    for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i);
+    const r = (s * 10) % 11;
+    return r === 10 ? 0 : r;
+  };
+  return calc(9) === Number(d[9]) && calc(10) === Number(d[10]);
+}
+
+export function isCNPJ(v) {
+  const d = digits(v);
+  if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+  const calc = (n) => {
+    const w = n === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    let s = 0;
+    for (let i = 0; i < n; i++) s += Number(d[i]) * w[i];
+    const r = s % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  return calc(12) === Number(d[12]) && calc(13) === Number(d[13]);
+}
+
+export class UserError extends Error {}
+
+const AUTH_MSG = {
+  'auth/invalid-credential': 'E-mail ou senha incorretos.',
+  'auth/wrong-password': 'E-mail ou senha incorretos.',
+  'auth/user-not-found': 'E-mail ou senha incorretos.',
+  'auth/email-already-in-use': 'Este e-mail já possui uma conta.',
+  'auth/weak-password': 'A senha precisa ter ao menos 6 caracteres.',
+  'auth/invalid-email': 'E-mail inválido.',
+  'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos.',
+  'auth/network-request-failed': 'Sem conexão. Verifique sua internet.',
+};
+
+export function friendly(ex) {
+  if (ex instanceof UserError) return ex.message;
+  if (ex?.code && AUTH_MSG[ex.code]) return AUTH_MSG[ex.code];
+  if (ex?.code === 'permission-denied') return 'Você não tem permissão para esta ação.';
+  console.error(ex);
+  return 'Algo deu errado. Tente novamente.';
+}
+
+export function bindForm(form, handler) {
+  form.noValidate = true;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('[type=submit]');
+    const err = form.querySelector('.form-error');
+    if (err) err.hidden = true;
+    if (btn) btn.disabled = true;
+    try {
+      await handler(new FormData(form), form);
+    } catch (ex) {
+      const msg = friendly(ex);
+      if (err) { err.textContent = msg; err.hidden = false; err.focus?.(); } else toast(msg, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+export function toast(msg, kind = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast toast-${kind}`;
+  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  el.textContent = msg;
+  document.getElementById('toasts').append(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+export const field = (name, label, attrs = '') =>
+  `<label class="field" for="f-${name}"><span>${label}</span><input id="f-${name}" name="${name}" ${attrs}></label>`;
+
+export function openModal(title, bodyHtml) {
+  const d = document.createElement('dialog');
+  d.className = 'modal';
+  d.innerHTML = `<div class="modal-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">&times;</button></div><div class="modal-body">${bodyHtml}</div>`;
+  document.body.append(d);
+  d.addEventListener('close', () => d.remove());
+  d.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) d.close(); });
+  d.showModal();
+  return d;
+}
