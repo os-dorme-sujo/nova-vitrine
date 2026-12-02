@@ -6,6 +6,7 @@ import { isDev, signInDev, resetDevCache, BAD_LOGIN } from '../dev/access.js';
 import { stopMirror } from '../dev/mirror.js';
 import { tabGeral, tabLojas, tabMonitor, tabFlags, tabAuditoria, tabEquipa } from '../dev/tabs.js';
 import { tabRede, tabTestes } from '../dev/tools.js';
+import { tabPopularidade } from '../dev/popularity.js';
 import { installPalette } from '../dev/palette.js';
 import { exportLogs } from '../dev/export.js';
 
@@ -16,11 +17,12 @@ const TABS = [
   { key: 'rede', label: 'Rede e falhas', icon: 'clock', render: tabRede, keywords: 'latencia atraso offline chaos simulador unavailable timeout' },
   { key: 'testes', label: 'Crash test', icon: 'shield', render: tabTestes, keywords: 'erro excecao unhandledrejection permissao csp injetor' },
   { key: 'flags', label: 'Feature flags', icon: 'tag', render: tabFlags, keywords: 'manutencao combos cupons' },
+  { key: 'popularidade', label: 'Popularidade', icon: 'layers', render: tabPopularidade, keywords: 'ranking ranqueamento score lojas ordem posicao' },
   { key: 'auditoria', label: 'Auditoria', icon: 'orders', render: tabAuditoria, keywords: 'pedidos resgates cupons' },
   { key: 'equipa', label: 'Equipa', icon: 'user', render: tabEquipa, keywords: 'devs credenciais notas scratchpad' },
 ];
 // Atalhos de rota: /#/dev-painel/seed abre a aba Lojas, onde fica o gerador de lojas mock.
-const ALIASES = { seed: 'lojas', logs: 'monitor', chaos: 'rede', crash: 'testes' };
+const ALIASES = { seed: 'lojas', logs: 'monitor', chaos: 'rede', crash: 'testes', ranking: 'popularidade', popularity: 'popularidade' };
 
 // O tema do dev é escopado em main.dev-theme; o CSS é carregado só quando alguém entra na área dev.
 function applyTheme(ctx) {

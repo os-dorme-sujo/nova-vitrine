@@ -66,3 +66,11 @@ body:has(main.dev-theme) ::selection { background: rgba(242, 107, 29, .55); colo
 .palette-item[aria-selected=true] small { color: var(--on-primary); opacity: .8; }
 .palette-empty, .palette-help { margin: 0; padding: .7rem 1.1rem; }
 .palette-help { border-top: 1px solid var(--line-soft); }
+
+
+/* Popularidade */
+.dev-theme .pop-input { width: 88px; min-height: 38px; }
+.dev-theme .pop-mode { min-width: 132px; min-height: 38px; }
+.dev-theme .pop-note { margin-top: 1.5rem; }
+.dev-theme .pop-note h2 { font-size: 1.05rem; }
+.dev-theme input:disabled { opacity: .55; cursor: not-allowed; }

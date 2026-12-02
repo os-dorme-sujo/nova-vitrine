@@ -10,7 +10,7 @@ export {
 } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 export {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, collectionGroup, doc, query, where, orderBy, limit, serverTimestamp, Timestamp,
+  collection, collectionGroup, doc, query, where, orderBy, limit, serverTimestamp, deleteField, Timestamp,
 } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 export const SDK_VERSION = V;
 
@@ -21,6 +21,7 @@ const guarded = (kind, fn) => (...args) => (chaos.active() ? chaos.gate(kind).th
 
 export const getDoc = guarded('read', fs.getDoc);
 export const getDocs = guarded('read', fs.getDocs);
+export const getCountFromServer = guarded('read', fs.getCountFromServer);
 export const setDoc = guarded('write', fs.setDoc);
 export const addDoc = guarded('write', fs.addDoc);
 export const updateDoc = guarded('write', fs.updateDoc);

@@ -1,0 +1,325 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    // O id do documento da loja é o uid do lojista: dispensa get() extra e isola cada loja.
+    function isStoreOwner(storeId) { return signedIn() && request.auth.uid == storeId; }
+
+    // Dev = existe dev_users/{uid}. O primeiro dev é criado à mão no console do Firebase.
+    function isDev() {
+      return signedIn() && exists(/databases/$(database)/documents/dev_users/$(request.auth.uid));
+    }
+    // Devs só escrevem em lojas de teste (id mock_*), nunca em lojas reais.
+    function isMockStore(storeId) { return isDev() && storeId.matches('^mock_[a-z0-9]+$'); }
+    function canManageStore(storeId) { return isStoreOwner(storeId) || isMockStore(storeId); }
+
+    // Modo manutenção (flag em app_config/flags). Sem o documento, os pedidos seguem liberados.
+    function maintenanceOn() {
+      let ref = /databases/$(database)/documents/app_config/flags;
+      return exists(ref) && get(ref).data.get('maintenance', false) == true;
+    }
+
+    // Cada cliente só pode registrar uso de cupom até o limite definido pelo lojista.
+    function withinLimit(storeId, code, n) {
+      return n <= get(/databases/$(database)/documents/stores/$(storeId)/coupons/$(code)).data.maxPerCustomer;
+    }
+
+    // Se o pedido cita um cupom, o mesmo lote precisa incrementar o contador de uso em +1.
+    function redemptionOk(storeId, code) {
+      let ref = /databases/$(database)/documents/stores/$(storeId)/coupons/$(code)/redemptions/$(request.auth.uid);
+      return getAfter(ref).data.count == (exists(ref) ? get(ref).data.count : 0) + 1;
+    }
+    function couponConsumed(o) {
+      let code = o.get('couponCode', null);
+      return code == null || redemptionOk(o.storeId, code);
+    }
+
+    /* ---------- Desenvolvedores e configuração ---------- */
+
+    match /dev_users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isDev());
+      allow create: if isDev()
+        && request.resource.data.keys().hasOnly(['username', 'createdBy', 'createdAt'])
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Notas partilhadas e demais configurações internas.
+    match /dev_config/{docId} {
+      allow read, write: if isDev();
+    }
+
+    // Feature flags: qualquer usuário logado lê, só dev altera. As chaves aceitas espelham js/flags.js.
+    function flagsOk(d) {
+      return d.keys().hasOnly(['combos', 'coupons', 'maintenance', 'updatedAt', 'updatedBy'])
+        && d.get('combos', true) is bool
+        && d.get('coupons', true) is bool
+        && d.get('maintenance', false) is bool
+        && d.get('updatedBy', '') is string;
+    }
+    match /app_config/{docId} {
+      allow read: if signedIn();
+      allow create, update: if isDev() && docId == 'flags' && flagsOk(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Auditoria: dev lista resgates de cupom de todas as lojas (consulta collectionGroup).
+    match /{path=**}/redemptions/{redemptionId} {
+      allow read: if isDev();
+    }
+
+    // Busca global: qualquer usuário logado lista produtos de todas as lojas (consulta collectionGroup).
+    match /{path=**}/products/{productId} {
+      allow read: if signedIn();
+    }
+
+    // Ranqueamento: o dev lê todas as avaliações (loja e produtos) para calcular a popularidade.
+    match /{path=**}/storeReviews/{reviewId} {
+      allow read: if isDev();
+    }
+    match /{path=**}/reviews/{reviewId} {
+      allow read: if isDev();
+    }
+
+    // Popularidade secreta (0 a 100): privada dos devs. Nunca é copiada para stores/{id}, que é público: lá só existe rankScore, a posição.
+    function popularityOk(d) {
+      return d.keys().hasOnly(['popularity', 'mode', 'updatedAt', 'updatedBy'])
+        && d.popularity is int && d.popularity >= 0 && d.popularity <= 100
+        && d.mode in ['auto', 'manual']
+        && d.updatedBy is string && d.updatedBy.size() <= 60;
+    }
+    match /dev_popularity/{storeId} {
+      allow read: if isDev();
+      allow create, update: if isDev() && popularityOk(request.resource.data);
+      allow delete: if isDev();
+    }
+
+    /* ---------- Usuários ---------- */
+
+    // CPF (11 dígitos) ou CNPJ (14), só números. A validação dos dígitos verificadores fica no cliente.
+    function validDocument(d) {
+      return d.get('document', '') is string && d.get('document', '').matches('^([0-9]{11}|[0-9]{14})$');
+    }
+    function userKeysOk(d) {
+      return d.keys().hasOnly(['name', 'email', 'address', 'phone', 'cep', 'role', 'document', 'createdAt', 'updatedAt'])
+        && d.get('cep', '') is string && d.get('cep', '').matches('^[0-9]{0,8}$');
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+
+      // Cliente comum (inclui o primeiro acesso com Google) ou lojista, desde que a loja nasça no mesmo lote.
+      allow create: if signedIn() && request.auth.uid == uid
+        && userKeysOk(request.resource.data)
+        && (request.resource.data.role == 'customer'
+            || (request.resource.data.role == 'merchant'
+                && validDocument(request.resource.data)
+                && existsAfter(/databases/$(database)/documents/stores/$(uid))));
+
+      // O papel só muda num sentido: customer -> merchant, e apenas se a loja ainda não existe
+      // e é criada no mesmo lote ("Criar minha loja"). Voltar a customer ou virar lojista sem loja é negado.
+      allow update: if signedIn() && request.auth.uid == uid
+        && userKeysOk(request.resource.data)
+        && (request.resource.data.role == resource.data.role
+            || (resource.data.role == 'customer'
+                && request.resource.data.role == 'merchant'
+                && validDocument(request.resource.data)
+                && !exists(/databases/$(database)/documents/stores/$(uid))
+                && existsAfter(/databases/$(database)/documents/stores/$(uid))));
+      allow delete: if false;
+
+      // Lista de desejos: privada do cliente. O id do documento é loja_produto.
+      match /wishlist/{key} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['storeId', 'productId', 'createdAt'])
+          && request.resource.data.storeId is string
+          && request.resource.data.productId is string
+          && key == request.resource.data.storeId + '_' + request.resource.data.productId;
+        allow update: if false;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+    }
+
+    /* ---------- Lojas ---------- */
+
+    // Logotipo: vazio, JPEG em data URL (gerado pelo upload do painel) ou URL https.
+    function logoOk(l) {
+      return l is string && l.size() <= 30000
+        && (l == '' || l.matches('^(data:image/jpeg;base64,|https://).*'));
+    }
+    function storeOk(d) {
+      return d.keys().hasOnly(['name', 'style', 'description', 'address', 'phone', 'hours', 'cep', 'city', 'pixKey', 'logo', 'rankOrder', 'rankScore', 'ownerId', 'active', 'createdAt', 'updatedAt'])
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 80
+        && d.style in ['Masculina', 'Feminina', 'Ambos']
+        && d.get('active', true) is bool
+        && d.get('description', '') is string && d.get('description', '').size() <= 500
+        && d.get('address', '') is string && d.get('address', '').size() <= 200
+        && d.get('phone', '') is string && d.get('phone', '').matches('^[0-9]{0,11}$')
+        && d.get('hours', '') is string && d.get('hours', '').size() <= 120
+        && d.get('cep', '') is string && d.get('cep', '').matches('^[0-9]{0,8}$')
+        && d.get('city', '') is string && d.get('city', '').size() <= 60
+        && d.get('pixKey', '') is string && d.get('pixKey', '').size() <= 77
+        && (!('rankOrder' in d) || (d.rankOrder is int && d.rankOrder >= 1 && d.rankOrder <= 100000))
+        && (!('rankScore' in d) || (d.rankScore is int && d.rankScore >= 0 && d.rankScore <= 1000000000))
+        && logoOk(d.get('logo', ''));
+    }
+
+    // Avaliação: um documento por cliente e produto (id produto_uid), só com pedido entregue do próprio cliente nesta loja.
+    function reviewShape(d) {
+      return d.keys().hasOnly(['productId', 'rating', 'comment', 'authorName', 'orderId', 'createdAt', 'updatedAt'])
+        && d.productId is string
+        && d.rating is int && d.rating >= 1 && d.rating <= 5
+        && d.comment is string && d.comment.size() <= 1000
+        && d.authorName is string && d.authorName.size() <= 60
+        && d.orderId is string;
+    }
+    // Avaliação geral da loja: uma por cliente (id = uid), nota 0 a 5 e comentário descritivo. O dono não avalia a própria loja.
+    function storeReviewShape(d) {
+      return d.keys().hasOnly(['rating', 'comment', 'authorName', 'createdAt', 'updatedAt'])
+        && d.rating is int && d.rating >= 0 && d.rating <= 5
+        && d.comment is string && d.comment.size() >= 10 && d.comment.size() <= 1000
+        && d.authorName is string && d.authorName.size() <= 60;
+    }
+    function deliveredOrder(storeId, orderId) {
+      let o = get(/databases/$(database)/documents/orders/$(orderId)).data;
+      return o.customerId == request.auth.uid && o.storeId == storeId && o.status == 'entregue';
+    }
+
+    match /stores/{storeId} {
+      allow read: if signedIn();
+      allow create: if isStoreOwner(storeId)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.active == true
+        && !('rankOrder' in request.resource.data)
+        && !('rankScore' in request.resource.data)
+        && storeOk(request.resource.data)
+        // O perfil do dono precisa virar (ou já ser) lojista no mesmo lote.
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'merchant';
+      // Loja de teste criada pelo Data Seeder do painel dev.
+      allow create: if isMockStore(storeId)
+        && request.resource.data.ownerId == storeId
+        && storeOk(request.resource.data);
+      allow update: if isStoreOwner(storeId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null)
+        && request.resource.data.get('rankOrder', null) == resource.data.get('rankOrder', null)
+        && request.resource.data.get('rankScore', null) == resource.data.get('rankScore', null)
+        && storeOk(request.resource.data);
+      allow update: if isMockStore(storeId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null)
+        && storeOk(request.resource.data);
+      // Só o dev grava a ordem pública (rankScore) em qualquer loja. rankOrder é legado e só pode ser removido.
+      allow update: if isDev()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rankScore', 'rankOrder'])
+        && request.resource.data.rankScore is int
+        && request.resource.data.rankScore >= 0 && request.resource.data.rankScore <= 1000000000
+        && (!('rankOrder' in request.resource.data) || request.resource.data.rankOrder == resource.data.get('rankOrder', null));
+      allow delete: if false;
+
+      match /products/{productId} {
+        allow read: if signedIn();
+        allow write: if canManageStore(storeId);
+      }
+
+      match /combos/{comboId} {
+        allow read: if signedIn();
+        allow write: if canManageStore(storeId);
+      }
+
+      match /storeReviews/{reviewId} {
+        allow read: if signedIn();
+        allow create: if signedIn() && reviewId == request.auth.uid && request.auth.uid != storeId
+          && storeReviewShape(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if signedIn() && reviewId == request.auth.uid
+          && storeReviewShape(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if signedIn() && (reviewId == request.auth.uid || canManageStore(storeId));
+      }
+
+      match /reviews/{reviewId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && reviewShape(request.resource.data)
+          && reviewId == request.resource.data.productId + '_' + request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && deliveredOrder(storeId, request.resource.data.orderId);
+        allow update: if signedIn()
+          && reviewShape(request.resource.data)
+          && reviewId == resource.data.productId + '_' + request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if signedIn()
+          && (reviewId == resource.data.productId + '_' + request.auth.uid || canManageStore(storeId));
+      }
+
+      // Perguntas feitas pelos clientes; só o lojista acrescenta a resposta.
+      match /questions/{questionId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['productId', 'productName', 'text', 'authorId', 'authorName', 'createdAt'])
+          && request.resource.data.productId is string
+          && request.resource.data.productName is string && request.resource.data.productName.size() <= 120
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 5 && request.resource.data.text.size() <= 300
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 60
+          && request.resource.data.createdAt == request.time;
+        allow update: if canManageStore(storeId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'answeredAt'])
+          && request.resource.data.answer is string
+          && request.resource.data.answer.size() >= 1 && request.resource.data.answer.size() <= 500
+          && request.resource.data.answeredAt == request.time;
+        allow delete: if canManageStore(storeId) || (signedIn() && resource.data.authorId == request.auth.uid);
+      }
+
+      match /coupons/{code} {
+        // Cliente consulta um código específico; só o lojista consegue listar todos.
+        allow get: if signedIn();
+        allow list: if isStoreOwner(storeId);
+        allow write: if canManageStore(storeId);
+
+        match /redemptions/{uid} {
+          allow read: if signedIn() && (request.auth.uid == uid || isStoreOwner(storeId));
+          allow create: if signedIn() && request.auth.uid == uid
+            && request.resource.data.keys().hasOnly(['count', 'updatedAt'])
+            && request.resource.data.count == 1
+            && withinLimit(storeId, code, 1);
+          allow update: if signedIn() && request.auth.uid == uid
+            && request.resource.data.keys().hasOnly(['count', 'updatedAt'])
+            && request.resource.data.count == resource.data.count + 1
+            && withinLimit(storeId, code, request.resource.data.count);
+          allow delete: if false;
+        }
+      }
+    }
+
+    /* ---------- Pedidos ---------- */
+
+    match /orders/{orderId} {
+      // Dev lê pedidos de qualquer loja (modo espelho e auditoria), sem poder alterá-los.
+      allow read: if signedIn()
+        && (resource.data.customerId == request.auth.uid || resource.data.storeId == request.auth.uid || isDev());
+      allow create: if signedIn()
+        && !maintenanceOn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 50
+        && request.resource.data.total is int && request.resource.data.total >= 0
+        && couponConsumed(request.resource.data);
+      // O lojista só muda o andamento; itens e valores ficam imutáveis.
+      allow update: if signedIn() && resource.data.storeId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['pendente', 'confirmado', 'separando', 'enviado', 'entregue', 'cancelado'];
+      allow delete: if false;
+    }
+  }
+}
