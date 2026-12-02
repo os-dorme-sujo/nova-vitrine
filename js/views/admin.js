@@ -9,8 +9,12 @@ import {
   effPrice, friendly, markSvg, STATUS_ALL, STATUS_LABEL,
 } from '../util.js';
 import { statusBadge } from './shop.js';
+import { tabPerfil } from './admin-perfil.js';
 
-const TABS = [['resumo', 'Resumo', 'dashboard'], ['produtos', 'Produtos', 'package'], ['combos', 'Super Combos', 'layers'], ['cupons', 'Cupons', 'tag'], ['pedidos', 'Pedidos', 'orders']];
+const TABS = [
+  ['resumo', 'Resumo', 'dashboard'], ['produtos', 'Produtos', 'package'], ['combos', 'Super Combos', 'layers'],
+  ['cupons', 'Cupons', 'tag'], ['pedidos', 'Pedidos', 'orders'], ['perfil', 'Perfil da loja', 'store'],
+];
 const sid = () => session.store.id;
 const sub = (name) => collection(db, 'stores', sid(), name);
 const list = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -29,7 +33,10 @@ export async function adminView(ctx) {
       <div class="admin-main" id="panel"></div>
     </section>`;
   const panel = ctx.root.querySelector('#panel');
-  ({ resumo: tabResumo, produtos: tabProdutos, combos: tabCombos, cupons: tabCupons, pedidos: tabPedidos })[tab](panel, ctx);
+  ({
+    resumo: tabResumo, produtos: tabProdutos, combos: tabCombos,
+    cupons: tabCupons, pedidos: tabPedidos, perfil: tabPerfil,
+  })[tab](panel, ctx);
 }
 
 function watchOrders(ctx, cb) {
@@ -57,13 +64,11 @@ async function remove(ref, label) {
 
 /* ---------- Resumo ---------- */
 
-// Rótulos de valor compactos para caber nas barras: 980 e 1,2 mil (o título do gráfico já diz "R$").
 const compact = (cents) => {
   const r = cents / 100;
   return r >= 1000 ? `${(r / 1000).toFixed(1).replace('.', ',')} mil` : String(Math.round(r));
 };
 
-// Barra com as pontas de cima arredondadas e a base reta, ancorada na linha de base.
 const barPath = (x, y, w, h) => {
   const r = Math.min(6, h, w / 2);
   return `M${x} ${y + h}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h}Z`;
@@ -108,8 +113,15 @@ function statusChart(counts) {
 }
 
 function tabResumo(panel, ctx) {
+  const s = session.store;
+  const logo = safeImg(s.logo);
   panel.innerHTML = `
-    <div class="page-head"><h1>Resumo</h1><p class="muted">Vendas e pedidos da sua loja, atualizados em tempo real.</p></div>
+    <div class="exec-head">
+      ${logo ? `<img class="store-logo" src="${esc(logo)}" alt="" referrerpolicy="no-referrer">` : `<span class="monogram" aria-hidden="true">${esc(s.name.charAt(0).toUpperCase())}</span>`}
+      <div class="exec-title"><h1>${esc(s.name)}</h1><p class="muted">Vendas e pedidos da sua loja, atualizados em tempo real.</p></div>
+      <a class="btn btn-secondary btn-small" href="#admin/perfil">Editar perfil</a>
+    </div>
+    ${!s.address || !s.phone ? '<p class="flag">Complete o perfil da loja (endereço e telefone) para os clientes entrarem em contato. <a href="#admin/perfil">Completar agora</a></p>' : ''}
     <div id="stats" class="stats"></div>
     <div class="charts">
       <section class="panel chart-card"><h2>Vendas nos últimos 7 dias (R$)</h2><p id="week-total" class="muted small"></p><div id="chart-days"></div></section>

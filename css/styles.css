@@ -551,3 +551,60 @@ input, textarea, select, code, .desc, .order-body, .form-error, .selectable { -w
 p.flag { margin: .9rem 0 0; padding: .65rem .9rem .65rem 1.1rem; border-radius: 10px; background: rgba(74, 92, 106, .25); box-shadow: inset 4px 0 0 var(--primary-soft); }
 span.flag { color: var(--primary-soft); font-weight: 700; text-decoration: none; }
 .auth-card > h1, .auth-card > h2, .checkout h2, .modal h2 { margin-bottom: 1rem; }
+
+/* ---------- Painel executivo + Perfil da loja (anexar ao final de css/styles.css) ---------- */
+/* Só tokens da paleta. O azul (--primary-action / --primary-soft) fica restrito a CTAs, ícones e destaques. */
+
+/* Cabeçalho do Resumo */
+.exec-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+.exec-title { flex: 1 1 220px; min-width: 0; }
+.exec-title h1 { margin: 0 0 .15rem; overflow-wrap: anywhere; }
+.exec-title p { margin: 0; }
+.exec-head + p.flag { margin: -.5rem 0 1.5rem; }
+
+/* Cartões de indicadores: linha azul que desliza e ícone que acende no hover.
+   (Sem animação de entrada: o Resumo se redesenha a cada pedido novo e ela repetiria.) */
+.stat { position: relative; overflow: hidden; }
+.stat::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--primary-action);
+  transform: scaleX(0); transform-origin: left; transition: transform .25s var(--ease);
+}
+.stat-icon { transition: background-color .25s var(--ease), color .25s var(--ease); }
+.stat strong { font-variant-numeric: tabular-nums; }
+@media (hover: hover) {
+  .stat:hover::before { transform: scaleX(1); }
+  .stat:hover .stat-icon { background: var(--primary-action); color: var(--on-primary); }
+}
+
+/* Gráficos */
+.chart-card { transition: border-color .25s var(--ease), transform .25s var(--ease); }
+@media (hover: hover) { .chart-card:hover { border-color: var(--accent-light); transform: translateY(-2px); } }
+
+/* Tabelas */
+th { text-transform: uppercase; letter-spacing: .06em; font-size: .72rem; }
+td.num, td { font-variant-numeric: tabular-nums; }
+
+/* Perfil da loja */
+.perfil-grid { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 960px) {
+  .perfil-grid { grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr); }
+  .store-preview { position: sticky; top: 5.5rem; }
+}
+.logo-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.logo-box { width: 96px; height: 96px; flex: none; overflow: hidden; border-radius: var(--r-lg); background: var(--bg-surface-hover); border: 1px dashed var(--accent-muted); }
+.logo-box img { width: 100%; height: 100%; object-fit: cover; }
+.logo-actions { flex: 1 1 220px; min-width: 0; }
+
+/* Logotipo e informações da loja (painel e vitrine pública) */
+.store-logo { width: 54px; height: 54px; flex: none; border-radius: var(--r-md); object-fit: cover; background: var(--bg-surface-hover); border: 1px solid var(--line); }
+.store-logo.ph { display: grid; }
+.store-logo-lg { width: 84px; height: 84px; border-radius: var(--r-lg); }
+.store-head { display: flex; align-items: center; gap: 1.1rem; }
+.store-head > div { min-width: 0; }
+.store-head h1, .store-head h3 { margin: 0 0 .15rem; overflow-wrap: anywhere; }
+.store-preview .store-head { margin-bottom: .75rem; }
+.store-info { list-style: none; padding: 0; margin: .6rem 0 0; display: grid; gap: .4rem; }
+.store-info li { display: flex; align-items: flex-start; gap: .6rem; color: var(--accent-light); font-size: .9rem; }
+.store-info .icon { width: 18px; height: 18px; margin-top: .15rem; color: var(--primary-soft); }
+.store-info span { min-width: 0; overflow-wrap: anywhere; }
+.store-info a { color: var(--primary-soft); }

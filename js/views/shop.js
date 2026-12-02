@@ -3,7 +3,7 @@ import { collection, doc, getDoc, onSnapshot, query, where, writeBatch, serverTi
 import { session, cart, lineKey, coupons, discountFor } from '../state.js';
 import {
   esc, safeImg, brl, toast, UserError, bindForm, fmtDate, markSvg, effPrice, discountPct,
-  digits, STATUS_FLOW, STATUS_LABEL, notFoundHtml, errorHtml,
+  digits, STATUS_FLOW, STATUS_LABEL, notFoundHtml, errorHtml, storeInfoHtml,
 } from '../util.js';
 import { go } from '../router.js';
 
@@ -43,7 +43,9 @@ export function storesView(ctx) {
     listEl.innerHTML = items.length
       ? items.map((s) => `
         <a class="card store" href="#/loja/${esc(s.id)}">
-          <span class="monogram" aria-hidden="true">${esc(s.name.charAt(0).toUpperCase())}</span>
+          ${safeImg(s.logo)
+            ? `<img class="store-logo" src="${esc(safeImg(s.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+            : `<span class="monogram" aria-hidden="true">${esc(s.name.charAt(0).toUpperCase())}</span>`}
           <h3>${esc(s.name)}</h3>
           <p class="muted small">${esc(STYLE_LABEL[s.style] ?? s.style)}</p>
           <span class="link">Ver vitrine</span>
@@ -112,7 +114,6 @@ export function addToCart(store, kind, item, qty) {
     const max = Math.min(item.stock ?? 0, 99);
     if (existing + qty > max) { toast(`Estoque disponível: ${max}.`, 'error'); return false; }
   }
-  // O carrinho vive no localStorage: guarda só a miniatura, nunca a foto inteira em Base64.
   const image = safeImg(kind === 'combo' ? item.image : item.thumb || item.images?.[0]);
   cart.add({
     storeId: store.id, storeName: store.name, kind, id: item.id, name: item.name,
@@ -127,17 +128,40 @@ export async function storefrontView(ctx) {
   const { root, params: { storeId } } = ctx;
   const storeSnap = await getDoc(doc(db, 'stores', storeId));
   if (!storeSnap.exists() || storeSnap.data().active === false) { root.innerHTML = notFoundHtml; return; }
-  const store = { id: storeSnap.id, ...storeSnap.data() };
+  let store = { id: storeSnap.id, ...storeSnap.data() };
 
   root.innerHTML = `
     <section class="page">
       <a class="back" href="#/">&larr; Lojas</a>
-      <div class="page-head"><h1>${esc(store.name)}</h1><p class="muted">${esc(STYLE_LABEL[store.style] ?? '')}</p></div>
+      <div class="page-head" id="store-head"></div>
       <div id="combos" class="section"></div>
       <div id="cats" class="chips" role="group" aria-label="Categorias"></div>
       <div id="products" class="grid" aria-live="polite"><p class="loading">Carregando produtos...</p></div>
     </section>`;
   const page = root.firstElementChild;
+
+  const drawStoreHead = () => {
+    const logo = safeImg(store.logo);
+    page.querySelector('#store-head').innerHTML = `
+      <div class="store-head">
+        ${logo ? `<img class="store-logo store-logo-lg" src="${esc(logo)}" alt="Logotipo de ${esc(store.name)}" referrerpolicy="no-referrer">` : ''}
+        <div>
+          <h1>${esc(store.name)}</h1>
+          <p class="muted">${esc(STYLE_LABEL[store.style] ?? '')}</p>
+          ${store.description ? `<p>${esc(store.description)}</p>` : ''}
+          ${storeInfoHtml(store)}
+        </div>
+      </div>`;
+  };
+  drawStoreHead();
+
+  ctx.onCleanup(onSnapshot(doc(db, 'stores', storeId), (snap) => {
+    if (!ctx.isCurrent()) return;
+    if (!snap.exists() || snap.data().active === false) { root.innerHTML = notFoundHtml; return; }
+    store = { id: snap.id, ...snap.data() };
+    drawStoreHead();
+  }));
+
   let products = [];
   let combos = [];
   let cat = 'Todas';
@@ -263,7 +287,6 @@ export function cartView(ctx) {
   const { root } = ctx;
   let drawn = false;
   const draw = () => {
-    // Só a primeira montagem anima; ajustar quantidade redesenha a página e não deve piscar.
     root.classList.toggle('no-anim', drawn);
     drawn = true;
     const lines = cart.lines();
@@ -358,7 +381,6 @@ export async function checkoutView(ctx) {
   if (!lines.length) { go('carrinho'); return; }
   const uid = auth.currentUser.uid;
 
-  // Preços e estoque sempre relidos do Firestore: o carrinho local pode estar desatualizado.
   const resolved = await Promise.all(lines.map(async (l) => {
     const snap = await getDoc(doc(db, 'stores', storeId, l.kind === 'combo' ? 'combos' : 'products', l.id));
     const d = snap.exists() ? snap.data() : null;

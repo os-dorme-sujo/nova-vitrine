@@ -97,6 +97,56 @@ export async function makeThumb(dataUrl) {
   return encodeJpeg(await loadImage(dataUrl, 'imagem'), IMG_LIMITS.thumbSide, IMG_LIMITS.thumbChars);
 }
 
+export const fmtPhone = (v) => {
+  const d = digits(v);
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return d;
+};
+
+// Endereço, telefone e horário da loja: usado na pré-visualização do painel e na vitrine pública.
+export const storeInfoHtml = (s) => {
+  const phone = digits(s.phone);
+  const items = [
+    s.address && ['pin', esc(s.address)],
+    phone && ['phone', `<a href="tel:+55${phone}">${esc(fmtPhone(phone))}</a>`],
+    s.hours && ['clock', esc(s.hours)],
+  ].filter(Boolean);
+  return items.length
+    ? `<ul class="store-info">${items.map(([i, t]) => `<li>${icon(i)}<span>${t}</span></li>`).join('')}</ul>`
+    : '';
+};
+
+// Logotipo: recorte quadrado central, 256 px, JPEG de até ~20 mil caracteres (cabe fácil no documento da loja).
+export const LOGO_LIMITS = { side: 256, chars: 20_000 };
+export async function imageFileToLogo(file) {
+  if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+    throw new UserError(`"${file.name}" não é um arquivo de imagem compatível.`);
+  }
+  if (file.size > IMG_LIMITS.fileBytes) throw new UserError(`"${file.name}" tem mais de 20 MB.`);
+  const img = await loadImage(await readAsDataURL(file), file.name);
+  const w0 = img.naturalWidth;
+  const h0 = img.naturalHeight;
+  if (!w0 || !h0) throw new UserError('Imagem inválida.');
+  const crop = Math.min(w0, h0);
+  const sx = (w0 - crop) / 2;
+  const sy = (h0 - crop) / 2;
+  for (let side = LOGO_LIMITS.side; side >= 96; side = Math.round(side * 0.8)) {
+    const canvas = document.createElement('canvas');
+    canvas.width = side;
+    canvas.height = side;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FFFFFF'; // JPEG não tem transparência
+    ctx.fillRect(0, 0, side, side);
+    ctx.drawImage(img, sx, sy, crop, crop, 0, 0, side, side);
+    for (let q = 0.85; q >= 0.45; q -= 0.08) {
+      const out = canvas.toDataURL('image/jpeg', q);
+      if (out.length <= LOGO_LIMITS.chars) return out;
+    }
+  }
+  throw new UserError('Não foi possível reduzir esta imagem. Tente outra.');
+}
+
 export const effPrice = (p) => (p.promoPrice > 0 && p.promoPrice < p.price ? p.promoPrice : p.price);
 export const discountPct = (p) => Math.round((1 - effPrice(p) / p.price) * 100);
 
@@ -128,6 +178,7 @@ const ICONS = {
   wallet: '<path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r="1"/>',
   pin: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
 };
 
 export const icon = (name, cls = 'icon') =>
