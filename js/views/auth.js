@@ -1,10 +1,10 @@
 import { auth, db } from '../firebase.js';
 import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, deleteUser,
-  writeBatch, doc, serverTimestamp,
+  writeBatch, doc, getDoc, setDoc, serverTimestamp, signOut, GoogleAuthProvider, signInWithPopup,
 } from '../sdk.js';
 import { session, refreshSession } from '../state.js';
-import { bindForm, UserError, field, digits, isCPF, isCNPJ, markSvg } from '../util.js';
+import { bindForm, UserError, field, digits, isCPF, isCNPJ, markSvg, toast, friendly } from '../util.js';
 
 const shell = (inner) => `
   <section class="auth">
@@ -13,6 +13,49 @@ const shell = (inner) => `
   </section>`;
 
 const errorBox = '<p class="form-error" role="alert" tabindex="-1" hidden></p>';
+
+const GOOGLE_G = '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+const googleBlock = `  <div class="divider"><span>ou</span></div>  <button type="button" class="btn btn-google btn-block" id="google">${GOOGLE_G}<span>Continuar com o Google</span></button>`;
+
+async function signInWithGoogle() {
+  session.busy = true;
+  try {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const { user } = await signInWithPopup(auth, provider);
+    try {
+      const ref = doc(db, 'users', user.uid);
+      if (!(await getDoc(ref)).exists()) {
+        await setDoc(ref, {
+          role: 'customer', name: user.displayName ?? '', email: user.email ?? '',
+          phone: '', address: '', createdAt: serverTimestamp(),
+        });
+      }
+    } catch (e) {
+      session.busy = false;
+      await signOut(auth).catch(() => {});
+      throw e;
+    }
+  } finally {
+    session.busy = false;
+  }
+  await refreshSession();
+}
+
+function bindGoogle(root) {
+  const btn = root.querySelector('#google');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try {
+      await signInWithGoogle();
+    } catch (ex) {
+      if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(ex?.code)) toast(friendly(ex), 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
 
 export function loginView({ root }) {
   root.innerHTML = shell(`
@@ -23,6 +66,7 @@ export function loginView({ root }) {
       ${field('password', 'Senha', 'type="password" autocomplete="current-password" required')}
       <button class="btn btn-primary btn-block" type="submit">Entrar</button>
     </form>
+    ${googleBlock}
     <p class="switch">Não tem uma conta? <a href="#/cadastro"><strong>Criar conta</strong></a></p>
     <div class="divider"><span>Vende moda?</span></div>
     <a class="btn btn-secondary btn-block" href="#/lojista">Seja um lojista</a>`);
@@ -33,10 +77,9 @@ export function loginView({ root }) {
     if (!email || !password) throw new UserError('Informe e-mail e senha.');
     await signInWithEmailAndPassword(auth, email, password);
   });
+  bindGoogle(root);
 }
 
-// Cria a conta e os documentos de perfil de forma atômica. Se a gravação falhar, remove o usuário
-// do Auth para que o cadastro possa ser repetido com o mesmo e-mail.
 async function registerAccount({ email, password, name, profile, store }) {
   session.busy = true;
   let cred;
@@ -72,6 +115,7 @@ export function signupView({ root }) {
       ${field('address', 'Endereço de entrega', 'autocomplete="street-address" placeholder="Rua, número, bairro, cidade" required maxlength="200"')}
       <button class="btn btn-primary btn-block" type="submit">Criar conta</button>
     </form>
+    ${googleBlock}
     <p class="switch">Já tem uma conta? <a href="#/login"><strong>Entrar</strong></a></p>`);
 
   bindForm(root.querySelector('#signup'), async (fd) => {
@@ -86,6 +130,7 @@ export function signupView({ root }) {
       profile: { role: 'customer', phone, address },
     });
   });
+  bindGoogle(root);
 }
 
 export function merchantSignupView({ root }) {
@@ -116,7 +161,6 @@ export function merchantSignupView({ root }) {
     if (!isCPF(document_) && !isCNPJ(document_)) throw new UserError('CPF ou CNPJ inválido.');
     if (storeName.length < 2) throw new UserError('Informe o nome da loja.');
     if (!['Masculina', 'Feminina', 'Ambos'].includes(style)) throw new UserError('Escolha o estilo de roupa.');
-    // O documento fica no perfil privado do usuário, nunca no documento público da loja.
     await registerAccount({
       email: String(fd.get('email')).trim(), password: String(fd.get('password')), name: storeName,
       profile: { role: 'merchant', document: document_ },

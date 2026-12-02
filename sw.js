@@ -1,8 +1,5 @@
 // NOVA Vitrine: service worker.
-// Arquivos estáticos locais: cache primeiro, com atualização em segundo plano.
-// Recursos externos (SDK do Firebase na gstatic, etc.): rede primeiro, cache só como reserva offline.
-// Firestore e Auth não passam por aqui: o próprio SDK cuida do offline (IndexedDB) e nunca serve preço velho do cache do SW.
-const VERSION = 'nv-v4';
+const VERSION = 'nv-v6';
 const STATIC_CACHE = `${VERSION}-static`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const RUNTIME_MAX_ENTRIES = 60;
@@ -14,7 +11,7 @@ const SHELL = [
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/pwa.js', 'js/sdk.js', 'js/firebase.js', 'js/firebase-config.js',
   'js/util.js', 'js/state.js', 'js/router.js',
-  'js/views/auth.js', 'js/views/shop.js', 'js/views/admin.js',
+  'js/views/auth.js', 'js/views/shop.js', 'js/views/admin.js', 'js/views/conta.js', 'js/views/criar-loja.js',
 ];
 
 const OFFLINE_HTML = `<!doctype html>
@@ -47,8 +44,6 @@ const offlineResponse = () => new Response(OFFLINE_HTML, {
 });
 
 self.addEventListener('install', (event) => {
-  // Sem skipWaiting aqui: a versão nova espera o usuário tocar em "Atualizar agora" (mensagem SKIP_WAITING).
-  // cache: 'reload' evita copiar arquivos velhos do cache HTTP do navegador para o cache novo.
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: 'reload' })))),
   );
@@ -67,8 +62,6 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
-// Só guarda respostas válidas. Em hospedagem com rewrite de SPA, um arquivo inexistente volta como HTML 200;
-// isso não pode ir para o cache no lugar de um script ou ícone.
 const cacheable = (res, allowHtml) =>
   res.status === 200 && !res.redirected && (allowHtml || !(res.headers.get('content-type') || '').includes('text/html'));
 
@@ -103,7 +96,6 @@ async function networkFirst(event, request) {
   const cache = await caches.open(RUNTIME_CACHE);
   const cached = await cache.match(request);
   try {
-    // Com cópia local, a rede tem 4 s para responder. Sem cópia, espera o quanto precisar.
     const res = cached ? await fetchWithTimeout(request, NETWORK_TIMEOUT_MS) : await fetch(request);
     if (res.ok) event.waitUntil(cache.put(request, res.clone()).then(() => trim(cache, RUNTIME_MAX_ENTRIES)));
     return res;
@@ -112,7 +104,7 @@ async function networkFirst(event, request) {
   }
 }
 
-const isBackendHost = (hostname) => /(^|\.)(googleapis\.com|firebaseio\.com|firebaseapp\.com|cloudfunctions\.net)$/.test(hostname);
+const isBackendHost = (hostname) => /(^|\.)(googleapis\.com|google\.com|firebaseio\.com|firebaseapp\.com|cloudfunctions\.net)$/.test(hostname);
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -121,7 +113,6 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin === self.location.origin) {
     if (request.mode === 'navigate') {
-      // O app é uma SPA com rotas por hash: toda navegação abre o mesmo index em cache.
       event.respondWith(staleWhileRevalidate(event, INDEX, INDEX, true).then((res) => res ?? offlineResponse()));
     } else {
       event.respondWith(staleWhileRevalidate(event, request, request, false).then((res) => res ?? Response.error()));

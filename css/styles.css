@@ -127,7 +127,6 @@ main { width: 100%; max-width: 1200px; margin: 0 auto; padding: 1.75rem max(1rem
 .card, .panel, .cart-group, .order-card, .stat, .table-wrap, details.order, .admin-nav, .auth-card {
   background: var(--glass-strong); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-md);
 }
-/* Só as superfícies grandes e raras usam desfoque; cards em grade ficam sólidos para não pesar no celular. */
 .panel, .cart-group, .auth-card, .admin-nav, .table-wrap { background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 
 /* ---------- Botões ---------- */
@@ -354,18 +353,146 @@ details.order[open] { border-color: var(--accent-light); }
 details.order summary { padding: .9rem 1.1rem; cursor: pointer; display: flex; gap: .5rem 1rem; flex-wrap: wrap; align-items: center; min-height: 48px; }
 .order-body { padding: 0 1.1rem 1.1rem; }
 
-/* ---------- Modal ---------- */
+/* ---------- Modal (Ajustado para .25s) ---------- */
 .modal {
   width: min(640px, 94vw); max-height: 92vh; max-height: 92dvh; padding: 0; color: var(--text-main);
   background: var(--glass-strong); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
 }
-.modal[open] { animation: pop .3s var(--ease); }
+.modal[open] { animation: pop .25s var(--ease); }
 .modal::backdrop { background: rgba(6, 20, 27, .72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.modal[open]::backdrop { animation: fade .3s var(--ease); }
+.modal[open]::backdrop { animation: fade .25s var(--ease); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: .6rem .75rem .6rem 1.4rem; border-bottom: 1px solid var(--line-soft); }
 .modal-head h2 { margin: 0; }
 .modal-body { padding: 1.4rem; overflow: auto; max-height: calc(92dvh - 72px); }
+
+/* ---------- Botão Google Auth ---------- */
+.btn-google {
+  background: #FFFFFF !important;
+  color: #111111 !important;
+  border: 1px solid var(--accent-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  font-weight: 600;
+  transition: transform var(--speed, 0.25s) var(--ease), background var(--speed, 0.25s) var(--ease);
+}
+.btn-google:hover {
+  background: #F1F3F4 !important;
+  transform: translateY(-1px);
+}
+.btn-google svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---------- Estilos da Aba Conta (Estilo Amazon) ---------- */
+.account-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem;
+}
+
+.conta-profile {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--accent-muted);
+  border-radius: 16px;
+  padding: 1.5rem;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+.conta-profile .avatar {
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-surface-hover);
+  color: var(--text-main);
+}
+
+.conta-profile h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.25rem;
+  color: var(--text-main);
+}
+
+.conta-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .conta-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.conta-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--accent-muted);
+  border-radius: 16px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.conta-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--accent-muted);
+  padding-bottom: 0.75rem;
+}
+
+.conta-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.50rem;
+  color: var(--text-main);
+}
+
+.conta-banner {
+  background: linear-gradient(135deg, var(--bg-surface), var(--bg-surface-hover));
+  border: 1px solid var(--primary-action);
+  border-radius: 16px;
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+@media (min-width: 768px) {
+  .conta-banner {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+}
+
+.conta-banner h3 {
+  margin: 0 0 0.35rem;
+  color: var(--text-main);
+  font-size: 1.2rem;
+}
+
+.conta-banner p {
+  margin: 0;
+  color: var(--accent-light);
+  font-size: 0.95rem;
+}
 
 /* ---------- Avisos ---------- */
 #toasts { position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: .5rem; z-index: 200; width: min(92vw, 420px); }
@@ -406,7 +533,6 @@ body.has-update #toasts { bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
   .cart-group, .order-card, .panel { padding: 1rem; }
 }
 @media (max-width: 360px) { .brand span { display: none; } }
-/* Com o botão Instalar App são cinco ícones: o nome da marca cede lugar, o logotipo fica. */
 @media (max-width: 480px) { .bar:has(.install-btn) .brand span { display: none; } }
 
 /* ---------- Comportamento de app nativo ---------- */
@@ -420,7 +546,6 @@ input, textarea, select, code, .desc, .order-body, .form-error, .selectable { -w
   .card:hover { transform: none; }
 }
 
-/* Títulos de página (carrinho, checkout): respiro antes do primeiro bloco */
 .page > h1 { margin-bottom: 1.1rem; }
 .flag { color: var(--text-main); font-weight: 700; border-bottom: 0; }
 p.flag { margin: .9rem 0 0; padding: .65rem .9rem .65rem 1.1rem; border-radius: 10px; background: rgba(74, 92, 106, .25); box-shadow: inset 4px 0 0 var(--primary-soft); }

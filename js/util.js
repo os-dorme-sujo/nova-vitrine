@@ -3,7 +3,6 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 export const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// Valores monetários sempre em centavos (inteiros) para evitar erro de ponto flutuante.
 export const brl = (cents) => (Number(cents) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const toCents = (v) => Math.round(Number(v) * 100);
 export const fromCents = (c) => (c / 100).toFixed(2);
@@ -18,24 +17,19 @@ export function safeUrl(v) {
   }
 }
 
-// Imagem aceita na vitrine: URL https ou data URL raster (JPEG/PNG/WebP) gerado pelo upload local.
 const DATA_IMG = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 export function safeImg(v) {
   const s = String(v ?? '').trim();
   return s.startsWith('data:') ? (DATA_IMG.test(s) ? s : '') : safeUrl(s);
 }
 
-/* ---------- Campo de moeda (BRL) ---------- */
+const MAX_MONEY_DIGITS = 9;
 
-const MAX_MONEY_DIGITS = 9; // até R$ 9.999.999,99
-
-// Lê só os dígitos digitados e devolve centavos inteiros (ou null se o campo estiver vazio).
 export function parseMoney(v) {
   const d = digits(v).slice(0, MAX_MONEY_DIGITS);
   return d ? Number(d) : null;
 }
 
-// Digitar 2200 mostra "R$ 22,00". O valor salvo vem de parseMoney (centavos), nunca do texto formatado.
 export function bindMoney(root) {
   root.querySelectorAll('input[data-money]').forEach((input) => {
     const apply = () => {
@@ -50,10 +44,6 @@ export function bindMoney(root) {
   });
 }
 
-/* ---------- Upload local de imagem (FileReader + canvas) ---------- */
-
-// O documento do Firestore aceita no máximo 1 MiB. Por isso a imagem não é gravada como veio:
-// ela é lida com FileReader, redimensionada e recomprimida em JPEG até caber no orçamento abaixo.
 export const IMG_LIMITS = {
   max: 5, side: 900, chars: 100_000, thumbSide: 320, thumbChars: 24_000,
   fileBytes: 20 * 1024 * 1024, docChars: 900_000,
@@ -83,7 +73,7 @@ function encodeJpeg(img, maxSide, maxChars) {
     canvas.width = Math.max(1, Math.round(w0 * scale));
     canvas.height = Math.max(1, Math.round(h0 * scale));
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#FFFFFF'; // JPEG não tem transparência
+    ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     for (let q = 0.82; q >= 0.42; q -= 0.08) {
@@ -103,7 +93,6 @@ export async function imageFileToDataUrl(file) {
   return encodeJpeg(img, IMG_LIMITS.side, IMG_LIMITS.chars);
 }
 
-// Miniatura da imagem principal: usada nos cards, no carrinho e na tabela, sem baixar a foto inteira.
 export async function makeThumb(dataUrl) {
   return encodeJpeg(await loadImage(dataUrl, 'imagem'), IMG_LIMITS.thumbSide, IMG_LIMITS.thumbChars);
 }
@@ -135,6 +124,10 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   coins: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6.5V8m0 8v1.5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
+  wallet: '<path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r="1"/>',
+  pin: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
 };
 
 export const icon = (name, cls = 'icon') =>
@@ -146,7 +139,6 @@ export const markSvg = (cls = 'mark') =>
 export const notFoundHtml = `<section class="page empty"><h1>Não encontrado</h1><p>Esta página não existe ou foi removida.</p><a class="btn btn-primary" href="#/">Voltar para as lojas</a></section>`;
 export const errorHtml = `<section class="page empty"><h1>Não foi possível carregar</h1><p>Verifique sua conexão e tente novamente.</p><a class="btn btn-primary" href="#/">Ir para o início</a></section>`;
 
-// CPF e CNPJ: validação dos dígitos verificadores.
 export function isCPF(v) {
   const d = digits(v);
   if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
@@ -183,6 +175,9 @@ const AUTH_MSG = {
   'auth/invalid-email': 'E-mail inválido.',
   'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos.',
   'auth/network-request-failed': 'Sem conexão. Verifique sua internet.',
+  'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Libere pop-ups e tente de novo.',
+  'auth/account-exists-with-different-credential': 'Já existe uma conta com este e-mail. Entre com e-mail e senha.',
+  'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase Authentication.',
 };
 
 export function friendly(ex) {
