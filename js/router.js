@@ -5,7 +5,7 @@ const routes = [];
 let token = 0;
 let cleanups = [];
 
-// access: 'guest' (só deslogado), 'customer' (qualquer logado), 'merchant' (logado com loja)
+// access: 'guest' (só deslogado), 'customer' (qualquer logado), 'merchant' (logado com loja), 'any' (público / rotas especiais)
 export function route(path, view, access = 'customer') {
   routes.push({ segs: path.split('/').filter(Boolean), view, access });
 }
@@ -46,7 +46,7 @@ export async function render() {
     if (next) location.replace(next); else go(session.store ? 'admin' : '');
     return;
   }
-  if (r.access !== 'guest' && !authed) {
+  if (r.access !== 'guest' && r.access !== 'any' && !authed) {
     sessionStorage.setItem('nv:next', location.hash);
     go('login');
     return;

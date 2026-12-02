@@ -36,6 +36,10 @@ async function boot() {
   route('admin', admin.adminView, 'merchant');
   route('admin/:tab', admin.adminView, 'merchant');
 
+  // Rotas Seguras do Dev (Import dinâmico)
+  route('jheyriq', async (ctx) => (await import('./views/dev.js')).devLoginView(ctx), 'any');
+  route('dev-painel', async (ctx) => (await import('./views/dev.js')).devPanelView(ctx), 'any');
+
   const renderHeader = () => {
     const route = location.hash.replace(/^#\/?/, '').split('/')[0];
     const current = (...names) => (names.includes(route) ? ' aria-current="page"' : '');

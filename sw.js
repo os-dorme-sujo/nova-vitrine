@@ -1,5 +1,5 @@
 // NOVA Vitrine: service worker.
-const VERSION = 'nv-v7';
+const VERSION = 'nv-v8';
 const STATIC_CACHE = `${VERSION}-static`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const RUNTIME_MAX_ENTRIES = 60;
@@ -12,6 +12,7 @@ const SHELL = [
   'js/app.js', 'js/pwa.js', 'js/sdk.js', 'js/firebase.js', 'js/firebase-config.js',
   'js/util.js', 'js/state.js', 'js/router.js',
   'js/views/auth.js', 'js/views/shop.js', 'js/views/admin.js', 'js/views/admin-perfil.js', 'js/views/conta.js', 'js/views/criar-loja.js',
+  'js/views/dev.js',
 ];
 
 const OFFLINE_HTML = `<!doctype html>
