@@ -6,6 +6,7 @@ import {
   digits, STATUS_FLOW, STATUS_LABEL, notFoundHtml, errorHtml, storeInfoHtml,
 } from '../util.js';
 import { go } from '../router.js';
+import { flags } from '../flags.js';
 
 const STYLE_LABEL = { Masculina: 'Moda masculina', Feminina: 'Moda feminina', Ambos: 'Moda masculina e feminina' };
 const placeholder = `<div class="ph">${markSvg('mark')}</div>`;
@@ -170,7 +171,7 @@ export async function storefrontView(ctx) {
   const draw = () => {
     if (!loaded) return;
     const byId = new Map(products.map((p) => [p.id, p]));
-    const validCombos = combos
+    const validCombos = (flags.get('combos') ? combos : [])
       .map((c) => ({ c, parts: (c.productIds ?? []).map((id) => byId.get(id)).filter(Boolean) }))
       .filter(({ c, parts }) => parts.length === (c.productIds ?? []).length && parts.length >= 2 && parts.every((p) => (p.stock ?? 0) > 0));
     page.querySelector('#combos').innerHTML = validCombos.length
@@ -199,6 +200,8 @@ export async function storefrontView(ctx) {
   };
   sub('products', (v) => { products = v; });
   sub('combos', (v) => { combos = v; });
+  window.addEventListener('flags:changed', draw);
+  ctx.onCleanup(() => window.removeEventListener('flags:changed', draw));
 
   page.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-cat]');
@@ -299,7 +302,7 @@ export function cartView(ctx) {
 
     root.innerHTML = `<section class="page"><h1>Carrinho</h1>${[...groups].map(([sid, ls]) => {
       const subtotal = ls.reduce((s, l) => s + l.price * l.qty, 0);
-      const coupon = coupons.get(sid) ?? null;
+      const coupon = flags.get('coupons') ? coupons.get(sid) ?? null : null;
       const discount = discountFor(coupon, subtotal);
       return `
         <div class="cart-group" data-store="${esc(sid)}">
@@ -327,7 +330,7 @@ export function cartView(ctx) {
           }).join('')}
           </div>
           <aside class="cart-side">
-          ${coupon
+          ${!flags.get('coupons') ? '' : coupon
             ? `<p>Cupom <strong>${esc(coupon.code)}</strong> aplicado. <button type="button" class="linkbtn" data-remove-coupon>Remover cupom</button></p>
                ${coupon.minOrder && subtotal < coupon.minOrder ? `<p class="muted small">O pedido mínimo deste cupom é ${brl(coupon.minOrder)}.</p>` : ''}`
             : `<form class="coupon" data-store="${esc(sid)}">
@@ -371,6 +374,8 @@ export function cartView(ctx) {
     });
   };
   draw();
+  window.addEventListener('flags:changed', draw);
+  ctx.onCleanup(() => window.removeEventListener('flags:changed', draw));
 }
 
 /* ---------- Checkout ---------- */
@@ -391,7 +396,7 @@ export async function checkoutView(ctx) {
   const blocked = resolved.some((r) => !r.ok);
   const subtotal = resolved.reduce((s, r) => s + r.unit * r.line.qty, 0);
 
-  let coupon = coupons.get(storeId) ?? null;
+  let coupon = flags.get('coupons') ? coupons.get(storeId) ?? null : null;
   if (coupon) {
     try {
       coupon = await validateCoupon(storeId, coupon.code, subtotal);
@@ -420,8 +425,9 @@ export async function checkoutView(ctx) {
           <label class="field" for="o-address"><span>Endereço</span><input id="o-address" name="address" required maxlength="200" value="${esc(p.address ?? '')}"></label>
           <label class="field" for="o-note"><span>Observação (opcional)</span><textarea id="o-note" name="note" rows="2" maxlength="300"></textarea></label>
           <p class="muted small">O pagamento é combinado diretamente com a loja após a confirmação do pedido.</p>
-          <button class="btn btn-primary btn-block" type="submit" ${blocked ? 'disabled' : ''}>Confirmar pedido</button>
+          <button class="btn btn-primary btn-block" type="submit" ${blocked || flags.get('maintenance') ? 'disabled' : ''}>Confirmar pedido</button>
           ${blocked ? '<p class="flag">Alguns itens ficaram indisponíveis. Ajuste o carrinho para continuar.</p>' : ''}
+          ${flags.get('maintenance') ? '<p class="flag">Novos pedidos estão suspensos por manutenção.</p>' : ''}
         </form>
         <aside class="panel">
           <h2>${esc(storeName)}</h2>
@@ -438,6 +444,7 @@ export async function checkoutView(ctx) {
     </section>`;
 
   bindForm(root.querySelector('#order'), async (fd) => {
+    if (flags.get('maintenance')) throw new UserError('Novos pedidos estão suspensos por manutenção.');
     const name = String(fd.get('name')).trim();
     const phone = digits(fd.get('phone'));
     const address = String(fd.get('address')).trim();

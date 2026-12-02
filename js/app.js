@@ -1,10 +1,12 @@
 import { firebaseConfig } from './firebase-config.js';
 import { markSvg, esc, icon } from './util.js';
 import { installMode, promptInstall, registerServiceWorker } from './pwa.js';
+import { installTelemetry } from './telemetry.js';
 
 const header = document.getElementById('header');
 const main = document.getElementById('main');
 
+installTelemetry();
 registerServiceWorker();
 
 if (firebaseConfig.apiKey.startsWith('COLE_')) {
@@ -15,9 +17,10 @@ if (firebaseConfig.apiKey.startsWith('COLE_')) {
 }
 
 async function boot() {
-  const [{ auth }, sdk, state, router, authViews, shop, admin, conta] = await Promise.all([
+  const [{ auth }, sdk, state, router, authViews, shop, admin, conta, flagsMod] = await Promise.all([
     import('./firebase.js'), import('./sdk.js'), import('./state.js'), import('./router.js'),
     import('./views/auth.js'), import('./views/shop.js'), import('./views/admin.js'), import('./views/conta.js'),
+    import('./flags.js'),
   ]);
   const { session, onSession, cart, startSession } = state;
   const { route, render } = router;
@@ -36,9 +39,11 @@ async function boot() {
   route('admin', admin.adminView, 'merchant');
   route('admin/:tab', admin.adminView, 'merchant');
 
-  // Rotas Seguras do Dev (Import dinâmico)
-  route('jheyriq', async (ctx) => (await import('./views/dev.js')).devLoginView(ctx), 'any');
-  route('dev-painel', async (ctx) => (await import('./views/dev.js')).devPanelView(ctx), 'any');
+  // Rotas do painel dev (importação dinâmica)
+  const lazyDev = (name) => async (ctx) => (await import('./views/dev.js'))[name](ctx);
+  route('jheyriq', lazyDev('devLoginView'), 'any');
+  route('dev-painel', lazyDev('devPanelView'), 'any');
+  route('dev-painel/:tab', lazyDev('devPanelView'), 'any');
 
   const renderHeader = () => {
     const route = location.hash.replace(/^#\/?/, '').split('/')[0];
@@ -71,7 +76,11 @@ async function boot() {
   window.addEventListener('cart:changed', renderHeader);
   window.addEventListener('pwa:changed', renderHeader);
   window.addEventListener('hashchange', renderHeader);
-  onSession(() => { renderHeader(); render(); });
+  onSession(() => {
+    renderHeader();
+    if (session.user) flagsMod.flags.start(); else flagsMod.flags.stop();
+    render();
+  });
 
   await startSession();
 }

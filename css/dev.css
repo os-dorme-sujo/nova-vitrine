@@ -1,0 +1,68 @@
+/* Tema do painel dev: grafite com laranja. Tudo escopado em main.dev-theme; o resto do app não é afetado. */
+
+body:has(main.dev-theme) {
+  --bg-deep: #121212;
+  --bg-surface: #212121;
+  --bg-surface-hover: #2C2C2C;
+  --accent-muted: #4A4A4A;
+  --accent-light: #A8A8A8;
+  --text-main: #E6E6E6;
+  --primary-action: #F26B1D;
+  --primary-soft: #FF9A5A;
+  --on-primary: #121212;
+  --glass: rgba(33, 33, 33, .84);
+  --glass-strong: rgba(33, 33, 33, .96);
+  --line: rgba(255, 255, 255, .14);
+  --line-soft: rgba(255, 255, 255, .07);
+}
+body:has(main.dev-theme)::before {
+  background: radial-gradient(60rem 34rem at 88% -10%, rgba(242, 107, 29, .1), transparent 65%);
+}
+body:has(main.dev-theme) .site-header { background: rgba(18, 18, 18, .82); }
+body:has(main.dev-theme) ::selection { background: rgba(242, 107, 29, .55); color: #121212; }
+
+/* Sem pílulas e sem sombras azuis herdadas do tema base */
+.dev-theme .btn, .dev-theme .chip, .dev-theme .status, .dev-theme .badge { border-radius: 8px; }
+.dev-theme .btn-primary, .dev-theme .btn-primary:hover, .dev-theme .btn-primary:active { box-shadow: none; }
+.dev-theme .btn-secondary { background: rgba(255, 255, 255, .05); }
+.dev-theme .btn-secondary:hover { background: rgba(255, 255, 255, .1); }
+.dev-theme .chip { background: rgba(255, 255, 255, .05); }
+.dev-theme .chip:hover { background: rgba(255, 255, 255, .1); }
+.dev-theme .chip[aria-pressed=true], .dev-theme .admin-nav a[aria-current=page] { box-shadow: none; }
+.dev-theme .stat-icon { background: rgba(242, 107, 29, .16); }
+
+.dev-theme input, .dev-theme select, .dev-theme textarea { background: #181818; }
+.dev-theme input:focus, .dev-theme select:focus, .dev-theme textarea:focus {
+  background: #181818;
+  box-shadow: 0 0 0 3px rgba(242, 107, 29, .35);
+}
+
+.dev-theme th { background: rgba(0, 0, 0, .25); }
+.dev-theme tbody tr:nth-child(even) { background: rgba(255, 255, 255, .03); }
+.dev-theme tbody tr:hover { background: rgba(255, 255, 255, .07); }
+
+.dev-theme .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; overflow-wrap: anywhere; }
+.dev-theme .dev-logout { margin-top: .75rem; }
+.dev-theme .switch-row { padding: .9rem 0; border-top: 1px solid var(--line-soft); }
+.dev-theme .switch-row:first-child { padding-top: 0; border-top: 0; }
+.dev-theme .switch-row .check { margin-bottom: .25rem; }
+.dev-theme .switch-row p { margin: 0 0 0 1.65rem; }
+
+/* Barra de comandos (Ctrl+K), crash test e rede */
+.dev-theme .row-actions { flex-wrap: wrap; }
+.dev-theme .dev-hint { margin: .75rem .35rem 0; }
+.dev-theme .test-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 0; border-top: 1px solid var(--line-soft); }
+.dev-theme .test-row:first-child { padding-top: 0; border-top: 0; }
+.dev-theme .test-row p { margin: .15rem 0 0; }
+
+.palette { margin: 12vh auto auto; width: min(560px, 94vw); background: var(--glass-strong); border-radius: 8px; overflow: hidden; }
+.palette-input { min-height: 54px; padding: .8rem 1.1rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: #181818; font-size: 1rem; }
+.palette-input:focus { background: #181818; box-shadow: inset 0 -2px 0 var(--primary-action); }
+.palette-list { list-style: none; margin: 0; padding: .4rem; max-height: 50vh; max-height: 50dvh; overflow: auto; }
+.palette-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .65rem .8rem; border-radius: 8px; cursor: pointer; }
+.palette-item small { color: var(--accent-light); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.palette-item:hover { background: rgba(255, 255, 255, .07); }
+.palette-item[aria-selected=true] { background: var(--primary-action); color: var(--on-primary); }
+.palette-item[aria-selected=true] small { color: var(--on-primary); opacity: .8; }
+.palette-empty, .palette-help { margin: 0; padding: .7rem 1.1rem; }
+.palette-help { border-top: 1px solid var(--line-soft); }

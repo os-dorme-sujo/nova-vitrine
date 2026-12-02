@@ -234,7 +234,7 @@ const AUTH_MSG = {
 export function friendly(ex) {
   if (ex instanceof UserError) return ex.message;
   if (ex?.code && AUTH_MSG[ex.code]) return AUTH_MSG[ex.code];
-  if (ex?.code === 'permission-denied') return 'Você não tem permissão para esta ação.';
+  if (ex?.code === 'permission-denied') { console.error(ex); return 'Você não tem permissão para esta ação.'; }
   console.error(ex);
   return 'Algo deu errado. Tente novamente.';
 }
