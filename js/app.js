@@ -17,10 +17,10 @@ if (firebaseConfig.apiKey.startsWith('COLE_')) {
 }
 
 async function boot() {
-  const [{ auth }, sdk, state, router, authViews, shop, admin, conta, flagsMod] = await Promise.all([
+  const [{ auth }, sdk, state, router, authViews, shop, admin, conta, flagsMod, wishMod, catalog] = await Promise.all([
     import('./firebase.js'), import('./sdk.js'), import('./state.js'), import('./router.js'),
     import('./views/auth.js'), import('./views/shop.js'), import('./views/admin.js'), import('./views/conta.js'),
-    import('./flags.js'),
+    import('./flags.js'), import('./wishlist.js'), import('./views/catalog.js'),
   ]);
   const { session, onSession, cart, startSession } = state;
   const { route, render } = router;
@@ -30,9 +30,12 @@ async function boot() {
   route('lojista', authViews.merchantSignupView, 'guest');
   route('conta', conta.contaView);
   route('', shop.storesView);
-  route('loja/:storeId', shop.storefrontView);
-  route('produto/:storeId/:id', (ctx) => shop.itemView(ctx, 'product'));
-  route('combo/:storeId/:id', (ctx) => shop.itemView(ctx, 'combo'));
+  route('loja/:storeId', catalog.storefrontView);
+  route('produto/:storeId/:id', (ctx) => catalog.itemView(ctx, 'product'));
+  route('combo/:storeId/:id', (ctx) => catalog.itemView(ctx, 'combo'));
+  route('busca', catalog.searchView);
+  route('busca/:q', catalog.searchView);
+  route('favoritos', catalog.wishlistView);
   route('carrinho', shop.cartView);
   route('checkout/:storeId', shop.checkoutView);
   route('pedidos', shop.ordersView);
@@ -44,6 +47,12 @@ async function boot() {
   route('jheyriq', lazyDev('devLoginView'), 'any');
   route('dev-painel', lazyDev('devPanelView'), 'any');
   route('dev-painel/:tab', lazyDev('devPanelView'), 'any');
+
+  const searchQ = () => {
+    const part = location.hash.replace(/^#\/?/, '').split('/');
+    if (part[0] !== 'busca' || !part[1]) return '';
+    try { return decodeURIComponent(part[1]); } catch { return ''; }
+  };
 
   const renderHeader = () => {
     const route = location.hash.replace(/^#\/?/, '').split('/')[0];
@@ -57,28 +66,52 @@ async function boot() {
     const acct = link('#/conta', 'user', 'Conta', current('conta'));
     let nav = '';
     if (session.user && session.store) {
-      nav = link('#admin', 'dashboard', 'Painel', current('admin')) + link('#/', 'store', 'Vitrines', shops) + acct + action('data-logout', 'logout', 'Sair');
+      nav = link('#admin', 'dashboard', 'Painel', current('admin')) + link('#/', 'store', 'Vitrines', shops) + link('#/favoritos', 'heart', 'Favoritos', current('favoritos')) + acct + action('data-logout', 'logout', 'Sair');
     } else if (session.user) {
       const n = cart.count();
       const badge = n ? `<span class="cart-count" aria-hidden="true">${n}</span>` : '';
       const cartLabel = n ? `Carrinho, ${n} ${n === 1 ? 'item' : 'itens'}` : 'Carrinho';
       nav = link('#/', 'store', 'Lojas', shops) + link('#/pedidos', 'orders', 'Meus pedidos', current('pedidos'))
+        + link('#/favoritos', 'heart', 'Favoritos', current('favoritos'))
         + link('#/carrinho', 'bag', 'Carrinho', current('carrinho', 'checkout'), badge, cartLabel) + acct + action('data-logout', 'logout', 'Sair');
     }
     if (installMode()) nav += action('data-install', 'download', 'Instalar App', ' install-btn');
-    header.innerHTML = `<div class="bar">${brand}<nav aria-label="Principal">${nav}</nav></div>`;
+    const active = document.activeElement;
+    const typing = active?.id === 'hs-q' ? active.value : null;
+    const search = session.user
+      ? `<form class="header-search" role="search"><label class="sr-only" for="hs-q">Buscar produtos</label><input id="hs-q" name="q" type="search" maxlength="80" autocomplete="off" placeholder="Buscar produtos em todas as lojas" value="${esc(typing ?? searchQ())}"><button class="btn btn-primary btn-small" type="submit" aria-label="Buscar">${icon('search')}</button></form>`
+      : '';
+    header.innerHTML = `<div class="bar">${brand}<nav aria-label="Principal">${nav}</nav></div>${search}`;
+    if (typing !== null) {
+      const input = header.querySelector('#hs-q');
+      input.focus();
+      input.setSelectionRange?.(typing.length, typing.length);
+    }
   };
 
   header.addEventListener('click', (e) => {
     if (e.target.closest('[data-logout]')) sdk.signOut(auth).catch((err) => console.error(err));
     if (e.target.closest('[data-install]')) promptInstall();
   });
+  header.addEventListener('submit', (e) => {
+    const form = e.target.closest('.header-search');
+    if (!form) return;
+    e.preventDefault();
+    const q = String(new FormData(form).get('q') ?? '').trim();
+    location.hash = q ? `#/busca/${encodeURIComponent(q)}` : '#/busca';
+  });
   window.addEventListener('cart:changed', renderHeader);
   window.addEventListener('pwa:changed', renderHeader);
   window.addEventListener('hashchange', renderHeader);
   onSession(() => {
     renderHeader();
-    if (session.user) flagsMod.flags.start(); else flagsMod.flags.stop();
+    if (session.user) {
+      flagsMod.flags.start();
+      wishMod.wishlist.start();
+    } else {
+      flagsMod.flags.stop();
+      wishMod.wishlist.stop();
+    }
     render();
   });
 

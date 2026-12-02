@@ -10,10 +10,11 @@ import {
 } from '../util.js';
 import { statusBadge } from './shop.js';
 import { tabPerfil } from './admin-perfil.js';
+import { tabPerguntas } from './admin-perguntas.js';
 
 const TABS = [
   ['resumo', 'Resumo', 'dashboard'], ['produtos', 'Produtos', 'package'], ['combos', 'Super Combos', 'layers'],
-  ['cupons', 'Cupons', 'tag'], ['pedidos', 'Pedidos', 'orders'], ['perfil', 'Perfil da loja', 'store'],
+  ['cupons', 'Cupons', 'tag'], ['pedidos', 'Pedidos', 'orders'], ['perguntas', 'Perguntas', 'chat'], ['perfil', 'Perfil da loja', 'store'],
 ];
 const sid = () => session.store.id;
 const sub = (name) => collection(db, 'stores', sid(), name);
@@ -35,7 +36,7 @@ export async function adminView(ctx) {
   const panel = ctx.root.querySelector('#panel');
   ({
     resumo: tabResumo, produtos: tabProdutos, combos: tabCombos,
-    cupons: tabCupons, pedidos: tabPedidos, perfil: tabPerfil,
+    cupons: tabCupons, pedidos: tabPedidos, perguntas: tabPerguntas, perfil: tabPerfil,
   })[tab](panel, ctx);
 }
 
@@ -489,7 +490,8 @@ function tabPedidos(panel, ctx) {
       <details class="order" data-id="${esc(o.id)}" ${open.has(o.id) ? 'open' : ''}>
         <summary><strong>#${esc(o.id.slice(0, 8).toUpperCase())}</strong><span>${esc(o.customer?.name)}</span><span>${brl(o.total)}</span>${statusBadge(o.status)}<span class="muted small">${esc(fmtDate(o.createdAt))}</span></summary>
         <div class="order-body">
-          <p><strong>Contato:</strong> ${esc(o.customer?.phone)}<br><strong>Entrega:</strong> ${esc(o.customer?.address)}</p>
+          <p><strong>Contato:</strong> ${esc(o.customer?.phone)}<br><strong>Entrega:</strong> ${esc(o.customer?.address)}${o.customer?.cep ? `, CEP ${esc(o.customer.cep)}` : ''}</p>
+          ${o.shippingEstimate ? `<p><strong>Estimativa mostrada ao cliente:</strong> ${brl(o.shippingEstimate.cents)}, ${o.shippingEstimate.minDays} a ${o.shippingEstimate.maxDays} dias</p>` : ''}
           ${o.note ? `<p><strong>Observação:</strong> ${esc(o.note)}</p>` : ''}
           <ul class="items-list">${o.items.map((i) => `<li><span>${i.qty} x ${esc(i.name)}${i.kind === 'combo' ? ' (combo)' : ''}</span><span>${brl(i.unitPrice * i.qty)}</span></li>`).join('')}</ul>
           <div class="summary">

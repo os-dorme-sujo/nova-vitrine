@@ -10,6 +10,7 @@ import {
   esc, icon, brl, safeUrl, fmtDate, digits, field, bindForm, openModal, toast, friendly, UserError,
 } from '../util.js';
 import { statusBadge } from './shop.js';
+import { fmtCep } from '../shipping.js';
 import { openCreateStoreModal } from './criar-loja.js';
 
 const errorBox = '<p class="form-error" role="alert" tabindex="-1" hidden></p>';
@@ -136,7 +137,8 @@ export function contaView(ctx) {
     $('#c-addr').innerHTML = `
       ${sectionHead('pin', 't-addr', 'Endereço e contato')}
       ${row('pin', 'Endereço de entrega', p.address ? esc(p.address) : 'Nenhum endereço cadastrado', `<button type="button" class="linkbtn" data-edit-address>${p.address ? 'Editar' : 'Adicionar'}</button>`)}
-      ${row('clock', 'Telefone', p.phone ? esc(fmtPhone(p.phone)) : 'Não informado', `<button type="button" class="linkbtn" data-edit-address>${p.phone ? 'Editar' : 'Adicionar'}</button>`)}`;
+      ${row('clock', 'Telefone', p.phone ? esc(fmtPhone(p.phone)) : 'Não informado', `<button type="button" class="linkbtn" data-edit-address>${p.phone ? 'Editar' : 'Adicionar'}</button>`)}
+      ${row('truck', 'CEP', p.cep ? esc(fmtCep(p.cep)) : 'Não informado', `<button type="button" class="linkbtn" data-edit-address>${p.cep ? 'Editar' : 'Adicionar'}</button>`)}`;
   };
 
   const drawSec = () => {
@@ -188,13 +190,16 @@ export function contaView(ctx) {
       const p = profile();
       editModal('Endereço e contato',
         field('address', 'Endereço de entrega', `required maxlength="200" autocomplete="street-address" placeholder="Rua, número, bairro, cidade" value="${esc(p.address ?? '')}"`)
-        + field('phone', 'Telefone com DDD', `type="tel" inputmode="tel" autocomplete="tel" required placeholder="(11) 91234-5678" value="${esc(fmtPhone(p.phone))}"`),
+        + field('phone', 'Telefone com DDD', `type="tel" inputmode="tel" autocomplete="tel" required placeholder="(11) 91234-5678" value="${esc(fmtPhone(p.phone))}"`)
+        + field('cep', 'CEP (opcional)', `inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000" value="${esc(fmtCep(p.cep ?? ''))}"`),
         async (fd) => {
           const address = String(fd.get('address')).trim();
           const phone = digits(fd.get('phone'));
+          const cep = digits(fd.get('cep')).slice(0, 8);
           if (address.length < 8) throw new UserError('Informe o endereço completo.');
           if (phone.length < 10 || phone.length > 11) throw new UserError('Informe um telefone com DDD.');
-          await saveProfile({ address, phone });
+          if (cep && cep.length !== 8) throw new UserError('Informe um CEP com 8 dígitos.');
+          await saveProfile({ address, phone, cep });
           drawAddr();
           toast('Dados de entrega atualizados.');
         });

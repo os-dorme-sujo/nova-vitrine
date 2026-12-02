@@ -1,5 +1,5 @@
 // NOVA Vitrine: service worker.
-const VERSION = 'nv-v10';
+const VERSION = 'nv-v11';
 const STATIC_CACHE = `${VERSION}-static`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const RUNTIME_MAX_ENTRIES = 60;
@@ -10,9 +10,9 @@ const SHELL = [
   INDEX, 'manifest.webmanifest', 'css/styles.css',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/pwa.js', 'js/sdk.js', 'js/firebase.js', 'js/firebase-config.js',
-  'js/util.js', 'js/state.js', 'js/router.js', 'js/telemetry.js', 'js/flags.js', 'js/chaos.js',
+  'js/util.js', 'js/state.js', 'js/router.js', 'js/telemetry.js', 'js/flags.js', 'js/chaos.js', 'js/wishlist.js', 'js/recent.js', 'js/recentbar.js', 'js/filters.js', 'js/shipping.js', 'js/pix.js', 'js/share.js', 'js/timeline.js', 'js/rebuy.js',
   'js/views/auth.js', 'js/views/shop.js', 'js/views/admin.js', 'js/views/admin-perfil.js', 'js/views/conta.js', 'js/views/criar-loja.js',
-  'js/views/dev.js', 'js/dev/access.js', 'js/dev/mirror.js', 'js/dev/seed.js', 'js/dev/tabs.js', 'js/dev/tools.js', 'js/dev/palette.js', 'js/dev/export.js', 'css/dev.css',
+  'js/views/dev.js', 'js/views/catalog.js', 'js/views/social.js', 'js/views/admin-perguntas.js', 'js/dev/access.js', 'js/dev/mirror.js', 'js/dev/seed.js', 'js/dev/tabs.js', 'js/dev/tools.js', 'js/dev/palette.js', 'js/dev/export.js', 'css/dev.css',
 ];
 
 const OFFLINE_HTML = `<!doctype html>

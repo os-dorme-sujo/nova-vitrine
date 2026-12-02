@@ -3,6 +3,8 @@
 import { db } from '../firebase.js';
 import { doc, updateDoc, onSnapshot, serverTimestamp } from '../sdk.js';
 import { session } from '../state.js';
+import { isValidPixKey } from '../pix.js';
+import { fmtCep } from '../shipping.js';
 import {
   esc, safeImg, digits, fmtPhone, storeInfoHtml, imageFileToLogo, field, bindForm, toast, friendly, UserError, markSvg,
 } from '../util.js';
@@ -43,6 +45,12 @@ export function tabPerfil(panel, ctx) {
           ${field('phone', 'Telefone com DDD', 'type="tel" inputmode="tel" autocomplete="tel" required placeholder="(11) 91234-5678"')}
           ${field('hours', 'Horário de funcionamento', 'maxlength="120" placeholder="Seg a Sex, 9h às 18h"')}
         </div>
+        <div class="row2">
+          ${field('cep', 'CEP da loja (origem do frete)', 'inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000"')}
+          ${field('city', 'Cidade', 'maxlength="60" autocomplete="address-level2"')}
+        </div>
+        ${field('pixKey', 'Chave PIX (opcional)', 'maxlength="77" autocomplete="off" spellcheck="false" aria-describedby="pix-help"')}
+        <p id="pix-help" class="muted small">E-mail, telefone com +55, CPF/CNPJ só com números ou chave aleatória. Aparece para o cliente na tela de pagamento. Sem chave, o pagamento é combinado direto com você.</p>
         <div class="actions"><button class="btn btn-primary" type="submit">Salvar alterações</button></div>
       </form>
       <aside class="panel store-preview" aria-label="Pré-visualização da vitrine">
@@ -74,6 +82,9 @@ export function tabPerfil(panel, ctx) {
     address: el('address').value.trim(),
     phone: digits(el('phone').value),
     hours: el('hours').value.trim(),
+    cep: digits(el('cep').value).slice(0, 8),
+    city: el('city').value.trim(),
+    pixKey: el('pixKey').value.trim(),
   });
 
   const drawLogo = () => {
@@ -99,6 +110,9 @@ export function tabPerfil(panel, ctx) {
     el('address').value = s.address ?? '';
     el('phone').value = s.phone ? fmtPhone(s.phone) : '';
     el('hours').value = s.hours ?? '';
+    el('cep').value = fmtCep(s.cep ?? '');
+    el('city').value = s.city ?? '';
+    el('pixKey').value = s.pixKey ?? '';
     logo = safeImg(s.logo);
     drawLogo();
     drawPreview();
@@ -155,6 +169,8 @@ export function tabPerfil(panel, ctx) {
     if (v.address.length < 8) throw new UserError('Informe o endereço completo.');
     if (v.phone.length < 10 || v.phone.length > 11) throw new UserError('Informe um telefone com DDD.');
     if (v.description && v.description.length < 10) throw new UserError('A descrição precisa ter ao menos 10 caracteres.');
+    if (v.cep && v.cep.length !== 8) throw new UserError('Informe o CEP com 8 dígitos.');
+    if (v.pixKey && !isValidPixKey(v.pixKey)) throw new UserError('Chave PIX inválida. Use e-mail, +55 com DDD, CPF/CNPJ só com números ou chave aleatória.');
 
     await updateDoc(doc(db, 'stores', storeId), { ...v, logo, updatedAt: serverTimestamp() });
     dirty = false;

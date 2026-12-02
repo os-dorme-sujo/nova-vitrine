@@ -3,10 +3,16 @@ import { collection, doc, getDoc, onSnapshot, query, where, writeBatch, serverTi
 import { session, cart, lineKey, coupons, discountFor } from '../state.js';
 import {
   esc, safeImg, brl, toast, UserError, bindForm, fmtDate, markSvg, effPrice, discountPct,
-  digits, STATUS_FLOW, STATUS_LABEL, notFoundHtml, errorHtml, storeInfoHtml,
+  digits, icon, STATUS_LABEL, notFoundHtml, errorHtml, storeInfoHtml,
 } from '../util.js';
 import { go } from '../router.js';
 import { flags } from '../flags.js';
+import { favButton } from '../wishlist.js';
+import { mountShipping, estimateShipping, shippingNoteHtml, fmtCep } from '../shipping.js';
+import { renderOrderSuccess } from '../pix.js';
+import { timelineHtml } from '../timeline.js';
+import { buyAgain } from '../rebuy.js';
+import { mountRecent } from '../recentbar.js';
 
 const STYLE_LABEL = { Masculina: 'Moda masculina', Feminina: 'Moda feminina', Ambos: 'Moda masculina e feminina' };
 const placeholder = `<div class="ph">${markSvg('mark')}</div>`;
@@ -22,6 +28,7 @@ export function storesView(ctx) {
   root.innerHTML = `
     <section class="page">
       <div class="page-head"><h1>Lojas</h1><p class="muted">Escolha uma loja e explore a vitrine.</p></div>
+      <div id="recent" class="section"></div>
       <div class="toolbar">
         <label class="field search"><span class="sr-only">Buscar loja</span><input id="q" type="search" placeholder="Buscar loja"></label>
         <div class="chips" role="group" aria-label="Filtrar por estilo">
@@ -33,6 +40,7 @@ export function storesView(ctx) {
 
   const page = root.firstElementChild;
   const listEl = page.querySelector('#list');
+  mountRecent(page.querySelector('#recent'), ctx);
   let stores = [];
   let style = 'Todas';
   let term = '';
@@ -73,26 +81,27 @@ export function storesView(ctx) {
 
 /* ---------- Vitrine ---------- */
 
-function productCard(storeId, p) {
+export function productCard(storeId, p, opts = {}) {
   const eff = effPrice(p);
   const promo = eff < p.price;
   const href = `#/produto/${esc(storeId)}/${esc(p.id)}`;
   const inStock = (p.stock ?? 0) > 0;
   return `
     <article class="card product">
+      ${favButton(storeId, p.id)}
       <a class="card-media" href="${href}" aria-label="${esc(p.name)}">${media(safeImg(p.thumb || p.images?.[0]), p.name)}${promo ? `<span class="badge">-${discountPct(p)}%</span>` : ''}</a>
       <div class="card-body">
-        <p class="muted small">${esc(p.category)}</p>
+        <p class="muted small">${esc(p.category)}${opts.storeName ? ` · ${esc(opts.storeName)}` : ''}</p>
         <h3><a href="${href}">${esc(p.name)}</a></h3>
         <p class="price">${brl(eff)}${promo ? `<s>${brl(p.price)}</s>` : ''}</p>
         ${inStock
-          ? `<button class="btn btn-primary btn-block" type="button" data-kind="product" data-add="${esc(p.id)}">Adicionar ao carrinho</button>`
+          ? `<button class="btn btn-primary btn-block" type="button" data-kind="product" data-store="${esc(storeId)}" data-add="${esc(p.id)}">Adicionar ao carrinho</button>`
           : '<button class="btn btn-secondary btn-block" type="button" disabled>Esgotado</button>'}
       </div>
     </article>`;
 }
 
-function comboCard(storeId, c, parts) {
+export function comboCard(storeId, c, parts) {
   const sum = parts.reduce((s, p) => s + effPrice(p), 0);
   const save = sum - c.price;
   const href = `#/combo/${esc(storeId)}/${esc(c.id)}`;
@@ -330,6 +339,7 @@ export function cartView(ctx) {
           }).join('')}
           </div>
           <aside class="cart-side">
+          <div class="ship-box" data-ship="${esc(sid)}"></div>
           ${!flags.get('coupons') ? '' : coupon
             ? `<p>Cupom <strong>${esc(coupon.code)}</strong> aplicado. <button type="button" class="linkbtn" data-remove-coupon>Remover cupom</button></p>
                ${coupon.minOrder && subtotal < coupon.minOrder ? `<p class="muted small">O pedido mínimo deste cupom é ${brl(coupon.minOrder)}.</p>` : ''}`
@@ -363,6 +373,7 @@ export function cartView(ctx) {
       const rc = e.target.closest('[data-remove-coupon]');
       if (rc) { coupons.delete(rc.closest('.cart-group').dataset.store); draw(); }
     });
+    page.querySelectorAll('[data-ship]').forEach((box) => mountShipping(box, ctx, box.dataset.ship));
     page.querySelectorAll('form.coupon').forEach((form) => {
       bindForm(form, async (fd) => {
         const sid = form.dataset.store;
@@ -393,6 +404,8 @@ export async function checkoutView(ctx) {
     const unit = !d ? 0 : l.kind === 'combo' ? d.price : effPrice(d);
     return { line: l, ok, unit, name: d?.name ?? l.name };
   }));
+  const storeSnap = await getDoc(doc(db, 'stores', storeId));
+  const storeInfo = storeSnap.exists() ? storeSnap.data() : {};
   const blocked = resolved.some((r) => !r.ok);
   const subtotal = resolved.reduce((s, r) => s + r.unit * r.line.qty, 0);
 
@@ -423,6 +436,7 @@ export async function checkoutView(ctx) {
           <label class="field" for="o-name"><span>Nome</span><input id="o-name" name="name" required maxlength="100" value="${esc(p.name ?? '')}"></label>
           <label class="field" for="o-phone"><span>Telefone</span><input id="o-phone" name="phone" type="tel" required value="${esc(p.phone ?? '')}"></label>
           <label class="field" for="o-address"><span>Endereço</span><input id="o-address" name="address" required maxlength="200" value="${esc(p.address ?? '')}"></label>
+          <label class="field" for="o-cep"><span>CEP (para estimar o prazo)</span><input id="o-cep" name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000" value="${esc(fmtCep(p.cep ?? ''))}"></label>
           <label class="field" for="o-note"><span>Observação (opcional)</span><textarea id="o-note" name="note" rows="2" maxlength="300"></textarea></label>
           <p class="muted small">O pagamento é combinado diretamente com a loja após a confirmação do pedido.</p>
           <button class="btn btn-primary btn-block" type="submit" ${blocked || flags.get('maintenance') ? 'disabled' : ''}>Confirmar pedido</button>
@@ -439,9 +453,16 @@ export async function checkoutView(ctx) {
             ${discount ? `<div><span>Desconto (${esc(coupon.code)})</span><span>-${brl(discount)}</span></div>` : ''}
             <div class="total"><span>Total</span><span>${brl(total)}</span></div>
           </div>
+          <div id="ship-note" class="ship-note"></div>
         </aside>
       </div>
     </section>`;
+
+  const cepInput = root.querySelector('#o-cep');
+  const shipNote = root.querySelector('#ship-note');
+  const drawShip = () => { shipNote.innerHTML = shippingNoteHtml(storeInfo.cep, cepInput.value); };
+  cepInput.addEventListener('input', drawShip);
+  drawShip();
 
   bindForm(root.querySelector('#order'), async (fd) => {
     if (flags.get('maintenance')) throw new UserError('Novos pedidos estão suspensos por manutenção.');
@@ -452,13 +473,15 @@ export async function checkoutView(ctx) {
     if (phone.length < 10 || phone.length > 11) throw new UserError('Informe um telefone com DDD.');
     if (address.length < 8) throw new UserError('Informe o endereço completo.');
 
+    const ship = estimateShipping(storeInfo.cep, fd.get('cep'));
     const orderRef = doc(collection(db, 'orders'));
     const batch = writeBatch(db);
     batch.set(orderRef, {
       storeId, storeName, customerId: uid,
-      customer: { name, phone, address },
+      customer: { name, phone, address, cep: digits(fd.get('cep')).slice(0, 8) },
       items: resolved.map((r) => ({ kind: r.line.kind, id: r.line.id, name: r.name, qty: r.line.qty, unitPrice: r.unit })),
       subtotal, discount, total,
+      shippingEstimate: ship,
       couponCode: coupon?.code ?? null,
       note: String(fd.get('note')).trim(),
       status: 'pendente',
@@ -472,13 +495,7 @@ export async function checkoutView(ctx) {
     await batch.commit();
     cart.clearStore(storeId);
 
-    root.innerHTML = `
-      <section class="page empty">
-        <h1>Pedido realizado</h1>
-        <p>Código do pedido: <strong>#${esc(orderRef.id.slice(0, 8).toUpperCase())}</strong></p>
-        <p class="muted">A loja ${esc(storeName)} vai confirmar o pedido em breve.</p>
-        <p><a class="btn btn-primary" href="#/">Continuar explorando lojas</a> <a class="btn btn-secondary" href="#/pedidos">Meus pedidos</a></p>
-      </section>`;
+    renderOrderSuccess(root, { code: orderRef.id.slice(0, 8).toUpperCase(), storeName, store: storeInfo, total, ship });
   });
 }
 
@@ -493,21 +510,32 @@ export function ordersView(ctx) {
   const { root } = ctx;
   root.innerHTML = '<section class="page"><h1>Meus pedidos</h1><div id="orders"><p class="loading">Carregando pedidos...</p></div></section>';
   const box = root.querySelector('#orders');
+  let current = [];
+  box.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-rebuy]');
+    if (!btn) return;
+    const order = current.find((o) => o.id === btn.dataset.rebuy);
+    if (!order) return;
+    btn.disabled = true;
+    try { await buyAgain(order); } catch (ex) { console.error(ex); toast('Não foi possível adicionar os itens.', 'error'); } finally { btn.disabled = false; }
+  });
   const q = query(collection(db, 'orders'), where('customerId', '==', auth.currentUser.uid));
   const unsub = onSnapshot(q, (snap) => {
     if (!ctx.isCurrent()) return;
     const orders = list(snap).sort((a, b) => (b.createdAt?.toMillis?.() ?? Infinity) - (a.createdAt?.toMillis?.() ?? Infinity));
+    current = orders;
     box.innerHTML = orders.length ? orders.map((o) => {
-      const step = STATUS_FLOW.indexOf(o.status);
       return `
         <article class="order-card">
           <div class="order-head">
             <div><strong>#${esc(o.id.slice(0, 8).toUpperCase())}</strong> · ${esc(o.storeName)}<br><span class="muted small">${esc(fmtDate(o.createdAt))}</span></div>
             ${statusBadge(o.status)}
           </div>
-          ${o.status === 'cancelado' ? '' : `<ol class="steps" aria-label="Andamento do pedido">${STATUS_FLOW.map((s, i) => `<li class="${i <= step ? 'done' : ''}">${esc(STATUS_LABEL[s])}</li>`).join('')}</ol>`}
+          ${timelineHtml(o)}
           <ul class="items-list">${o.items.map((i) => `<li><span>${i.qty} x ${esc(i.name)}</span><span>${brl(i.unitPrice * i.qty)}</span></li>`).join('')}</ul>
           <div class="summary"><div class="total"><span>Total</span><span>${brl(o.total)}</span></div></div>
+          ${o.shippingEstimate ? `<p class="muted small">Frete estimado: ${brl(o.shippingEstimate.cents)}, de ${o.shippingEstimate.minDays} a ${o.shippingEstimate.maxDays} dias. Valor final combinado com a loja.</p>` : ''}
+          <div class="order-actions"><button type="button" class="btn btn-secondary btn-small" data-rebuy="${esc(o.id)}">${icon('repeat')}<span>Comprar novamente</span></button></div>
         </article>`;
     }).join('') : '<div class="empty"><p>Você ainda não fez pedidos.</p><a class="btn btn-primary" href="#/">Explorar lojas</a></div>';
   }, (e) => { console.error(e); box.innerHTML = errorHtml; });
