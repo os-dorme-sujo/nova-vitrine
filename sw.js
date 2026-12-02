@@ -2,7 +2,7 @@
 // Arquivos estáticos locais: cache primeiro, com atualização em segundo plano.
 // Recursos externos (SDK do Firebase na gstatic, etc.): rede primeiro, cache só como reserva offline.
 // Firestore e Auth não passam por aqui: o próprio SDK cuida do offline (IndexedDB) e nunca serve preço velho do cache do SW.
-const VERSION = 'nv-v3';
+const VERSION = 'nv-v4';
 const STATIC_CACHE = `${VERSION}-static`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const RUNTIME_MAX_ENTRIES = 60;
@@ -21,20 +21,20 @@ const OFFLINE_HTML = `<!doctype html>
 <html lang="pt-BR"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1A1A1A">
+<meta name="theme-color" content="#06141B">
 <title>Sem conexão · NOVA Vitrine</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:max(1.5rem,env(safe-area-inset-top)) 1.5rem max(1.5rem,env(safe-area-inset-bottom));background:#1A1A1A;color:#F9F5EC;font:400 1rem/1.5 "Liberation Sans",Arimo,Arial,Helvetica,sans-serif;text-align:center}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:max(1.5rem,env(safe-area-inset-top)) 1.5rem max(1.5rem,env(safe-area-inset-bottom));background:#06141B;color:#CCD0CF;font:400 1rem/1.5 "Liberation Sans",Arimo,Arial,Helvetica,sans-serif;text-align:center}
 main{max-width:360px}
 svg{width:64px;height:64px;margin-bottom:1.25rem}
 h1{margin:0 0 .5rem;font:600 1.6rem/1.15 "URW Gothic Demi","URW Gothic","Century Gothic","Trebuchet MS",sans-serif}
-p{margin:0 0 1.5rem;color:rgba(249,245,236,.78)}
-button{min-height:48px;padding:.7rem 1.6rem;border:0;border-radius:8px;background:#2F5BDB;color:#F9F5EC;font:700 1rem "Liberation Sans",Arimo,Arial,sans-serif;cursor:pointer}
-button:focus-visible{outline:3px solid #F9F5EC;outline-offset:3px}
+p{margin:0 0 1.5rem;color:#9BA8AB}
+button{min-height:48px;padding:.7rem 1.6rem;border:0;border-radius:12px;background:#2F5BDB;color:#FFFFFF;font:700 1rem "Liberation Sans",Arimo,Arial,sans-serif;cursor:pointer}
+button:focus-visible{outline:3px solid #8BA6F5;outline-offset:3px}
 </style></head>
 <body><main>
-<svg viewBox="258 252 508 520" aria-hidden="true"><path d="M258 252 466 344V654L258 772Z" fill="#2F5BDB"/><path d="M766 252 558 344V654L766 772Z" fill="#F9F5EC"/></svg>
+<svg viewBox="258 252 508 520" aria-hidden="true"><path d="M258 252 466 344V654L258 772Z" fill="#2F5BDB"/><path d="M766 252 558 344V654L766 772Z" fill="#CCD0CF"/></svg>
 <h1>Você está sem conexão</h1>
 <p>Não foi possível carregar a NOVA Vitrine agora. Verifique sua internet e tente novamente.</p>
 <button type="button" onclick="location.reload()">Tentar novamente</button>

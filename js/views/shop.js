@@ -261,7 +261,11 @@ export async function validateCoupon(storeId, rawCode, subtotal) {
 
 export function cartView(ctx) {
   const { root } = ctx;
+  let drawn = false;
   const draw = () => {
+    // Só a primeira montagem anima; ajustar quantidade redesenha a página e não deve piscar.
+    root.classList.toggle('no-anim', drawn);
+    drawn = true;
     const lines = cart.lines();
     if (!lines.length) {
       root.innerHTML = '<section class="page empty"><h1>Seu carrinho está vazio</h1><p>Explore as lojas e adicione produtos.</p><a class="btn btn-primary" href="#/">Ver lojas</a></section>';
@@ -277,23 +281,29 @@ export function cartView(ctx) {
       return `
         <div class="cart-group" data-store="${esc(sid)}">
           <h2><a href="#/loja/${esc(sid)}">${esc(ls[0].storeName)}</a></h2>
+          <div class="cart-lines">
           ${ls.map((l) => {
             const key = lineKey(l);
             return `
             <div class="cart-line">
               <div class="thumb-img">${media(safeImg(l.image), l.name)}</div>
-              <div>
-                <strong>${esc(l.name)}</strong>${l.kind === 'combo' ? ' <span class="muted small">(Super Combo)</span>' : ''}
-                <div class="qty">
-                  <button type="button" data-qty="${esc(key)}" data-delta="-1" aria-label="Diminuir quantidade">-</button>
-                  <span aria-live="polite">${l.qty}</span>
-                  <button type="button" data-qty="${esc(key)}" data-delta="1" aria-label="Aumentar quantidade">+</button>
+              <div class="line-info">
+                <strong class="line-name">${esc(l.name)}</strong>
+                <p class="muted small line-unit">${l.kind === 'combo' ? 'Super Combo · ' : ''}${brl(l.price)} cada</p>
+                <div class="line-controls">
+                  <div class="qty" role="group" aria-label="Quantidade de ${esc(l.name)}">
+                    <button type="button" data-qty="${esc(key)}" data-delta="-1" aria-label="Diminuir quantidade">&minus;</button>
+                    <span aria-live="polite">${l.qty}</span>
+                    <button type="button" data-qty="${esc(key)}" data-delta="1" aria-label="Aumentar quantidade">+</button>
+                  </div>
                   <button type="button" class="linkbtn" data-remove="${esc(key)}">Remover</button>
                 </div>
               </div>
-              <strong>${brl(l.price * l.qty)}</strong>
+              <strong class="line-price">${brl(l.price * l.qty)}</strong>
             </div>`;
           }).join('')}
+          </div>
+          <aside class="cart-side">
           ${coupon
             ? `<p>Cupom <strong>${esc(coupon.code)}</strong> aplicado. <button type="button" class="linkbtn" data-remove-coupon>Remover cupom</button></p>
                ${coupon.minOrder && subtotal < coupon.minOrder ? `<p class="muted small">O pedido mínimo deste cupom é ${brl(coupon.minOrder)}.</p>` : ''}`
@@ -308,6 +318,7 @@ export function cartView(ctx) {
             <div class="total"><span>Total</span><span>${brl(subtotal - discount)}</span></div>
           </div>
           <a class="btn btn-primary btn-block" href="#/checkout/${esc(sid)}">Finalizar compra</a>
+          </aside>
         </div>`;
     }).join('')}
       <a class="back" href="#/">&larr; Continuar explorando lojas</a></section>`;

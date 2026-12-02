@@ -5,12 +5,12 @@ import {
 } from '../sdk.js';
 import { session } from '../state.js';
 import {
-  esc, safeImg, parseMoney, bindMoney, imageFileToDataUrl, makeThumb, IMG_LIMITS, brl, toCents, fromCents, toast, UserError, bindForm, field, openModal, fmtDate,
+  esc, icon, safeImg, parseMoney, bindMoney, imageFileToDataUrl, makeThumb, IMG_LIMITS, brl, toCents, fromCents, toast, UserError, bindForm, field, openModal, fmtDate,
   effPrice, friendly, markSvg, STATUS_ALL, STATUS_LABEL,
 } from '../util.js';
 import { statusBadge } from './shop.js';
 
-const TABS = [['resumo', 'Resumo'], ['produtos', 'Produtos'], ['combos', 'Super Combos'], ['cupons', 'Cupons'], ['pedidos', 'Pedidos']];
+const TABS = [['resumo', 'Resumo', 'dashboard'], ['produtos', 'Produtos', 'package'], ['combos', 'Super Combos', 'layers'], ['cupons', 'Cupons', 'tag'], ['pedidos', 'Pedidos', 'orders']];
 const sid = () => session.store.id;
 const sub = (name) => collection(db, 'stores', sid(), name);
 const list = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -24,7 +24,7 @@ export async function adminView(ctx) {
     <section class="page admin">
       <aside class="admin-nav">
         <p class="admin-store">${esc(session.store.name)}</p>
-        <nav aria-label="Painel do lojista">${TABS.map(([k, l]) => `<a href="#admin/${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+        <nav aria-label="Painel do lojista">${TABS.map(([k, l, ico]) => `<a href="#admin/${k}" ${k === tab ? 'aria-current="page"' : ''}>${icon(ico)}<span>${l}</span></a>`).join('')}</nav>
       </aside>
       <div class="admin-main" id="panel"></div>
     </section>`;
@@ -57,18 +57,96 @@ async function remove(ref, label) {
 
 /* ---------- Resumo ---------- */
 
+// Rótulos de valor compactos para caber nas barras: 980 e 1,2 mil (o título do gráfico já diz "R$").
+const compact = (cents) => {
+  const r = cents / 100;
+  return r >= 1000 ? `${(r / 1000).toFixed(1).replace('.', ',')} mil` : String(Math.round(r));
+};
+
+// Barra com as pontas de cima arredondadas e a base reta, ancorada na linha de base.
+const barPath = (x, y, w, h) => {
+  const r = Math.min(6, h, w / 2);
+  return `M${x} ${y + h}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h}Z`;
+};
+
+function barChart(items, label) {
+  const W = 360, H = 210, padT = 26, padB = 30, padX = 6;
+  const max = Math.max(...items.map((i) => i.value), 1);
+  const slot = (W - padX * 2) / items.length;
+  const bw = Math.round(Math.min(30, slot * 0.58));
+  const ih = H - padT - padB;
+  const grid = [0, 0.5, 1].map((t) => {
+    const y = Math.round(padT + ih * (1 - t));
+    return `<line class="chart-grid" x1="${padX}" x2="${W - padX}" y1="${y}" y2="${y}"/>`;
+  }).join('');
+  const bars = items.map((it, i) => {
+    const h = it.value ? Math.max(4, Math.round((ih * it.value) / max)) : 3;
+    const x = Math.round(padX + i * slot + (slot - bw) / 2);
+    const y = padT + ih - h;
+    const cx = x + bw / 2;
+    return `<g><title>${esc(it.label)}: ${esc(brl(it.value))}</title>`
+      + `<path class="chart-bar${it.value ? '' : ' is-empty'}" d="${barPath(x, y, bw, h)}"/>`
+      + (it.value ? `<text class="chart-value" x="${cx}" y="${y - 6}" text-anchor="middle">${compact(it.value)}</text>` : '')
+      + `<text class="chart-label" x="${cx}" y="${H - 9}" text-anchor="middle">${esc(it.label)}</text></g>`;
+  }).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${grid}${bars}</svg>`;
+}
+
+function statusChart(counts) {
+  const rows = STATUS_ALL.map((s) => ({ s, n: counts[s] ?? 0 }));
+  const max = Math.max(...rows.map((r) => r.n), 1);
+  const W = 330, rowH = 36, labelW = 100, barMax = W - labelW - 36;
+  const body = rows.map((r, i) => {
+    const y = i * rowH;
+    const w = r.n ? Math.max(8, Math.round((barMax * r.n) / max)) : 4;
+    return `<g><title>${esc(STATUS_LABEL[r.s])}: ${r.n}</title>`
+      + `<text class="chart-label" x="0" y="${y + 21}">${esc(STATUS_LABEL[r.s])}</text>`
+      + `<rect class="chart-bar${r.n ? '' : ' is-empty'}" x="${labelW}" y="${y + 8}" width="${w}" height="18" rx="6"/>`
+      + `<text class="chart-value" x="${labelW + w + 8}" y="${y + 21}">${r.n}</text></g>`;
+  }).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${rows.length * rowH}" role="img" aria-label="Pedidos por status">${body}</svg>`;
+}
+
 function tabResumo(panel, ctx) {
-  panel.innerHTML = '<h1>Resumo</h1><div id="stats" class="stats"></div><h2>Últimos pedidos</h2><div id="recent"></div>';
+  panel.innerHTML = `
+    <div class="page-head"><h1>Resumo</h1><p class="muted">Vendas e pedidos da sua loja, atualizados em tempo real.</p></div>
+    <div id="stats" class="stats"></div>
+    <div class="charts">
+      <section class="panel chart-card"><h2>Vendas nos últimos 7 dias (R$)</h2><p id="week-total" class="muted small"></p><div id="chart-days"></div></section>
+      <section class="panel chart-card"><h2>Pedidos por status</h2><div id="chart-status"></div></section>
+    </div>
+    <h2 class="section-title">Últimos pedidos</h2><div id="recent"></div>`;
   watchOrders(ctx, (orders) => {
     const valid = orders.filter((o) => o.status !== 'cancelado');
     const revenue = valid.reduce((s, o) => s + o.total, 0);
     const today = new Date().toDateString();
     const todayCount = orders.filter((o) => o.createdAt?.toDate?.().toDateString() === today).length;
     const pending = orders.filter((o) => o.status === 'pendente').length;
-    const stat = (label, value) => `<div class="stat"><span class="muted small">${label}</span><strong>${value}</strong></div>`;
+    const stat = (ico, label, value) =>
+      `<div class="stat"><span class="stat-icon">${icon(ico)}</span><div><span class="stat-label">${label}</span><strong>${value}</strong></div></div>`;
     panel.querySelector('#stats').innerHTML =
-      stat('Vendas (sem cancelados)', brl(revenue)) + stat('Pedidos', orders.length) + stat('Pendentes', pending) +
-      stat('Pedidos hoje', todayCount) + stat('Ticket médio', brl(valid.length ? Math.round(revenue / valid.length) : 0));
+      stat('trending', 'Vendas', brl(revenue)) + stat('orders', 'Pedidos', orders.length) + stat('clock', 'Pendentes', pending) +
+      stat('calendar', 'Pedidos hoje', todayCount) + stat('coins', 'Ticket médio', brl(valid.length ? Math.round(revenue / valid.length) : 0));
+
+    const days = Array.from({ length: 7 }, (_, k) => {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - (6 - k));
+      return d;
+    });
+    const perDay = days.map((d) => ({
+      label: d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''),
+      value: valid.filter((o) => o.createdAt?.toDate?.().toDateString() === d.toDateString()).reduce((s, o) => s + o.total, 0),
+    }));
+    const weekTotal = perDay.reduce((s, x) => s + x.value, 0);
+    panel.querySelector('#week-total').textContent = weekTotal ? `Total no período: ${brl(weekTotal)}` : '';
+    panel.querySelector('#chart-days').innerHTML = weekTotal
+      ? barChart(perDay, 'Vendas por dia nos últimos 7 dias')
+      : '<p class="chart-empty">Nenhuma venda nos últimos 7 dias.</p>';
+    const counts = {};
+    orders.forEach((o) => { counts[o.status] = (counts[o.status] ?? 0) + 1; });
+    panel.querySelector('#chart-status').innerHTML = orders.length ? statusChart(counts) : '<p class="chart-empty">Nenhum pedido ainda.</p>';
+
     panel.querySelector('#recent').innerHTML = orders.length
       ? `<div class="table-wrap"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>Total</th><th>Status</th><th>Data</th></tr></thead><tbody>${orders.slice(0, 5).map((o) =>
         `<tr><td>#${esc(o.id.slice(0, 8).toUpperCase())}</td><td>${esc(o.customer?.name)}</td><td class="num">${brl(o.total)}</td><td>${statusBadge(o.status)}</td><td>${esc(fmtDate(o.createdAt))}</td></tr>`).join('')}</tbody></table></div>`

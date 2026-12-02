@@ -1,5 +1,5 @@
 import { firebaseConfig } from './firebase-config.js';
-import { markSvg, esc } from './util.js';
+import { markSvg, esc, icon } from './util.js';
 import { installMode, promptInstall, registerServiceWorker } from './pwa.js';
 
 const header = document.getElementById('header');
@@ -36,15 +36,26 @@ async function boot() {
   route('admin/:tab', admin.adminView, 'merchant');
 
   const renderHeader = () => {
+    const route = location.hash.replace(/^#\/?/, '').split('/')[0];
+    const current = (...names) => (names.includes(route) ? ' aria-current="page"' : '');
+    // Em telas pequenas só o ícone aparece; aria-label mantém o nome acessível.
+    const link = (href, ico, label, cur, extra = '', aria = label) =>
+      `<a class="nav-link" href="${href}"${cur} aria-label="${esc(aria)}">${icon(ico)}<span class="nav-text">${label}</span>${extra}</a>`;
+    const action = (attr, ico, label, extraClass = '') =>
+      `<button type="button" class="nav-link${extraClass}" ${attr} aria-label="${label}">${icon(ico)}<span class="nav-text">${label}</span></button>`;
     const brand = `<a class="brand" href="#/">${markSvg()}<span>NOVA VITRINE</span></a>`;
+    const shops = current('', 'loja', 'produto', 'combo');
     let nav = '';
     if (session.user && session.store) {
-      nav = `<a href="#admin">Painel</a><a href="#/">Vitrines</a><button type="button" data-logout>Sair</button>`;
+      nav = link('#admin', 'dashboard', 'Painel', current('admin')) + link('#/', 'store', 'Vitrines', shops) + action('data-logout', 'logout', 'Sair');
     } else if (session.user) {
       const n = cart.count();
-      nav = `<a href="#/">Lojas</a><a href="#/pedidos">Meus pedidos</a><a href="#/carrinho">Carrinho${n ? ` <span class="cart-count" aria-label="${n} itens">${n}</span>` : ''}</a><button type="button" data-logout>Sair</button>`;
+      const badge = n ? `<span class="cart-count" aria-hidden="true">${n}</span>` : '';
+      const cartLabel = n ? `Carrinho, ${n} ${n === 1 ? 'item' : 'itens'}` : 'Carrinho';
+      nav = link('#/', 'store', 'Lojas', shops) + link('#/pedidos', 'orders', 'Meus pedidos', current('pedidos'))
+        + link('#/carrinho', 'bag', 'Carrinho', current('carrinho', 'checkout'), badge, cartLabel) + action('data-logout', 'logout', 'Sair');
     }
-    if (installMode()) nav += '<button type="button" class="install-btn" data-install>Instalar App</button>';
+    if (installMode()) nav += action('data-install', 'download', 'Instalar App', ' install-btn');
     header.innerHTML = `<div class="bar">${brand}<nav aria-label="Principal">${nav}</nav></div>`;
   };
 
@@ -54,6 +65,7 @@ async function boot() {
   });
   window.addEventListener('cart:changed', renderHeader);
   window.addEventListener('pwa:changed', renderHeader);
+  window.addEventListener('hashchange', renderHeader);
   onSession(() => { renderHeader(); render(); });
 
   await startSession();
