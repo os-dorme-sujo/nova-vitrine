@@ -1,17 +1,50 @@
 {
+  "id": "./",
   "name": "NOVA Vitrine",
   "short_name": "NOVA Vitrine",
   "description": "Catálogo e estoque para lojas de moda",
   "lang": "pt-BR",
+  "dir": "ltr",
   "start_url": "./#/",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F9F5EC",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#1A1A1A",
   "theme_color": "#1A1A1A",
+  "categories": ["shopping", "lifestyle"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Vitrines",
+      "short_name": "Vitrines",
+      "description": "Explorar as lojas e o catálogo",
+      "url": "./#/",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Painel do lojista",
+      "short_name": "Painel",
+      "description": "Gerenciar produtos, cupons e pedidos da loja",
+      "url": "./#/admin",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Meus pedidos",
+      "short_name": "Pedidos",
+      "description": "Acompanhar os pedidos feitos",
+      "url": "./#/pedidos",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "screenshots": [
+    { "src": "icons/screenshot-narrow.png", "sizes": "750x1334", "type": "image/png", "form_factor": "narrow", "label": "Lista de lojas" },
+    { "src": "icons/screenshot-wide.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "Lista de lojas no computador" }
   ]
 }

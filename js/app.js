@@ -1,8 +1,11 @@
 import { firebaseConfig } from './firebase-config.js';
 import { markSvg, esc } from './util.js';
+import { installMode, promptInstall, registerServiceWorker } from './pwa.js';
 
 const header = document.getElementById('header');
 const main = document.getElementById('main');
+
+registerServiceWorker();
 
 if (firebaseConfig.apiKey.startsWith('COLE_')) {
   header.innerHTML = `<div class="bar"><span class="brand">${markSvg()}<span>NOVA VITRINE</span></span></div>`;
@@ -41,18 +44,18 @@ async function boot() {
       const n = cart.count();
       nav = `<a href="#/">Lojas</a><a href="#/pedidos">Meus pedidos</a><a href="#/carrinho">Carrinho${n ? ` <span class="cart-count" aria-label="${n} itens">${n}</span>` : ''}</a><button type="button" data-logout>Sair</button>`;
     }
+    if (installMode()) nav += '<button type="button" class="install-btn" data-install>Instalar App</button>';
     header.innerHTML = `<div class="bar">${brand}<nav aria-label="Principal">${nav}</nav></div>`;
   };
 
   header.addEventListener('click', (e) => {
     if (e.target.closest('[data-logout]')) sdk.signOut(auth).catch((err) => console.error(err));
+    if (e.target.closest('[data-install]')) promptInstall();
   });
   window.addEventListener('cart:changed', renderHeader);
+  window.addEventListener('pwa:changed', renderHeader);
   onSession(() => { renderHeader(); render(); });
 
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch((e) => console.error('SW', e));
-  }
   await startSession();
 }
 

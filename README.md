@@ -30,3 +30,11 @@ A proteção de `#admin` no cliente é só conveniência de interface. O isolame
 - Imagens são enviadas do computador, reduzidas no navegador (máx. 900 px, JPEG, cerca de 100 mil caracteres cada) e gravadas em Base64 no próprio documento do produto, junto com uma miniatura (`thumb`). O limite do Firestore é 1 MiB por documento, então são no máximo 5 imagens por produto. A listagem da vitrine baixa o documento inteiro de cada produto; se o catálogo crescer, mova as fotos grandes para uma subcoleção.
 - Pagamento não está integrado: o checkout registra o pedido e a combinação de pagamento é feita com a loja.
 - A fonte URW Gothic Demi só é usada se estiver instalada no dispositivo. Para embutir, adicione o arquivo `.woff2` em `fonts/` e um `src: url()` no `@font-face` de `css/styles.css`. Sem ela, cai para Century Gothic ou similar.
+
+## PWA: instalação, offline e atualização
+
+- `manifest.webmanifest`: standalone, retrato, cores escuras, ícones `any` e `maskable`, 3 atalhos (vitrines, painel, pedidos) e 2 screenshots. Os screenshots em `icons/` foram gerados com lojas de exemplo; troque por capturas reais do app publicado.
+- `sw.js`: arquivos locais com cache primeiro e atualização em segundo plano; recursos externos (SDK na gstatic) com rede primeiro. Firestore e Auth não passam pelo service worker: o offline deles é do próprio SDK (`persistentLocalCache`), então preço e estoque nunca saem de um cache do SW.
+- Nova versão: mude `VERSION` em `sw.js` a cada deploy. Quem já usa o app vê o banner "Nova versão disponível"; ao tocar em "Atualizar agora" o app recarrega já na versão nova. Se um arquivo novo entrar em `js/` ou `icons/`, inclua-o em `SHELL`.
+- `vercel.json`: rewrite de SPA mantido; `sw.js` e `manifest.webmanifest` saem com `no-cache, no-store, must-revalidate`.
+- iOS não tem prompt de instalação: o botão "Instalar App" mostra o passo a passo do Safari (Compartilhar, Adicionar à Tela de Início).
