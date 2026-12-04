@@ -29,7 +29,7 @@ const sectionHead = (ico, id, title) =>
 const row = (ico, label, value, action = '') => `
   <div class="conta-row">
     <span class="conta-ico">${icon(ico)}</span>
-    <div class="conta-text"><span class="conta-label">${label}</span><span class="conta-value">${value}</span></div>
+    <div class="conta-text"><span class="conta-label">${label}:</span> <span class="conta-value">${value}</span></div>
     ${action}
   </div>`;
 
