@@ -2,12 +2,14 @@ import { firebaseConfig } from './firebase-config.js';
 import { markSvg, esc, icon } from './util.js';
 import { installMode, promptInstall, registerServiceWorker } from './pwa.js';
 import { installTelemetry } from './telemetry.js';
+import { renderFooter } from './legal.js';
 
 const header = document.getElementById('header');
 const main = document.getElementById('main');
 
 installTelemetry();
 registerServiceWorker();
+renderFooter();
 
 if (firebaseConfig.apiKey.startsWith('COLE_')) {
   header.innerHTML = `<div class="bar"><span class="brand">${markSvg()}<span>NOVA VITRINE</span></span></div>`;
@@ -36,6 +38,11 @@ async function boot() {
   route('busca', catalog.searchView);
   route('busca/:q', catalog.searchView);
   route('favoritos', catalog.wishlistView);
+
+  // Páginas legais públicas (também abrem sem login, a partir do rodapé e do cadastro).
+  const lazyLegal = (name) => async (ctx) => (await import('./views/legal.js'))[name](ctx);
+  route('termos', lazyLegal('termsView'), 'any');
+  route('privacidade', lazyLegal('privacyView'), 'any');
   route('carrinho', shop.cartView);
   route('checkout/:storeId', shop.checkoutView);
   route('pedidos', shop.ordersView);

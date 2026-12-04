@@ -1,5 +1,9 @@
 rules_version = '2';
 
+// Princípio do menor privilégio:
+// - users/{uid}: só o próprio titular lê (get) e nunca há listagem. CPF/CNPJ, telefone, endereço e data de nascimento ficam aqui.
+// - orders: só o cliente dono, o lojista dono da loja e a equipe dev (suporte e auditoria) leem. Campos e tamanhos são validados.
+// - Dados públicos de propósito (qualquer usuário logado): vitrine da loja, produtos, avaliações e perguntas (só nome abreviado).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -103,28 +107,62 @@ service cloud.firestore {
       return d.get('document', '') is string && d.get('document', '').matches('^([0-9]{11}|[0-9]{14})$');
     }
     function userKeysOk(d) {
-      return d.keys().hasOnly(['name', 'email', 'address', 'phone', 'cep', 'role', 'document', 'createdAt', 'updatedAt'])
-        && d.get('cep', '') is string && d.get('cep', '').matches('^[0-9]{0,8}$');
+      return d.keys().hasOnly(['name', 'email', 'address', 'phone', 'cep', 'role', 'document',
+          'birthDate', 'guardianConsent', 'termsAcceptedAt', 'termsVersion', 'marketingOptIn', 'createdAt', 'updatedAt'])
+        && d.get('cep', '') is string && d.get('cep', '').matches('^[0-9]{0,8}$')
+        && d.get('marketingOptIn', false) is bool
+        && d.get('guardianConsent', false) is bool;
+    }
+
+    // Idade mínima em UTC. A data de nascimento é gravada à meia-noite UTC pelo app.
+    function ageAtLeast(birth, years) {
+      return birth <= timestamp.date(request.time.year() - years, request.time.month(),
+        (request.time.month() == 2 && request.time.day() > 28) ? 28 : request.time.day());
+    }
+
+    // Cadastro novo: 14+ anos, responsável autoriza de 14 a 17, aceite dos Termos com a data do servidor.
+    function consentOk(d) {
+      return d.get('birthDate', null) is timestamp
+        && ageAtLeast(d.birthDate, 14)
+        && (ageAtLeast(d.birthDate, 18) || d.get('guardianConsent', false) == true)
+        && d.get('termsAcceptedAt', null) == request.time
+        && d.get('termsVersion', '') is string
+        && d.get('termsVersion', '').size() >= 1 && d.get('termsVersion', '').size() <= 20;
+    }
+
+    // Idade e aceite não mudam depois de gravados. Contas antigas (sem esses campos) podem registrá-los uma vez.
+    function legalKept(o, n) {
+      return (n.get('birthDate', null) == o.get('birthDate', null)
+              && n.get('guardianConsent', null) == o.get('guardianConsent', null)
+              && n.get('termsAcceptedAt', null) == o.get('termsAcceptedAt', null)
+              && n.get('termsVersion', null) == o.get('termsVersion', null))
+          || (o.get('birthDate', null) == null && consentOk(n));
     }
 
     match /users/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      // Só o titular lê o próprio perfil. Não existe listagem de usuários.
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
 
-      // Cliente comum (inclui o primeiro acesso com Google) ou lojista, desde que a loja nasça no mesmo lote.
+      // Cliente comum (inclui o primeiro acesso com Google) ou lojista maior de 18 anos, com a loja criada no mesmo lote.
       allow create: if signedIn() && request.auth.uid == uid
         && userKeysOk(request.resource.data)
+        && consentOk(request.resource.data)
         && (request.resource.data.role == 'customer'
             || (request.resource.data.role == 'merchant'
+                && ageAtLeast(request.resource.data.birthDate, 18)
                 && validDocument(request.resource.data)
                 && existsAfter(/databases/$(database)/documents/stores/$(uid))));
 
-      // O papel só muda num sentido: customer -> merchant, e apenas se a loja ainda não existe
-      // e é criada no mesmo lote ("Criar minha loja"). Voltar a customer ou virar lojista sem loja é negado.
+      // O papel só muda num sentido: customer -> merchant, com 18+ anos, se a loja ainda não existe e é criada no mesmo lote.
       allow update: if signedIn() && request.auth.uid == uid
         && userKeysOk(request.resource.data)
+        && legalKept(resource.data, request.resource.data)
         && (request.resource.data.role == resource.data.role
             || (resource.data.role == 'customer'
                 && request.resource.data.role == 'merchant'
+                && request.resource.data.get('birthDate', null) is timestamp
+                && ageAtLeast(request.resource.data.birthDate, 18)
                 && validDocument(request.resource.data)
                 && !exists(/databases/$(database)/documents/stores/$(uid))
                 && existsAfter(/databases/$(database)/documents/stores/$(uid))));
@@ -303,12 +341,28 @@ service cloud.firestore {
 
     /* ---------- Pedidos ---------- */
 
+    // Formato do pedido: só os campos conhecidos, com tamanhos limitados, para ninguém guardar dados pessoais extras.
+    function orderShapeOk(d) {
+      return d.keys().hasOnly(['storeId', 'storeName', 'customerId', 'customer', 'items', 'subtotal', 'discount', 'total',
+          'shippingEstimate', 'couponCode', 'note', 'status', 'createdAt', 'updatedAt'])
+        && d.storeId is string && d.storeName is string && d.storeName.size() <= 80
+        && d.customer is map
+        && d.customer.keys().hasOnly(['name', 'phone', 'address', 'cep'])
+        && d.customer.get('name', '') is string && d.customer.get('name', '').size() <= 100
+        && d.customer.get('phone', '') is string && d.customer.get('phone', '').matches('^[0-9]{10,11}$')
+        && d.customer.get('address', '') is string && d.customer.get('address', '').size() <= 200
+        && d.customer.get('cep', '') is string && d.customer.get('cep', '').matches('^[0-9]{0,8}$')
+        && d.get('note', '') is string && d.get('note', '').size() <= 300
+        && d.createdAt == request.time;
+    }
+
     match /orders/{orderId} {
       // Dev lê pedidos de qualquer loja (modo espelho e auditoria), sem poder alterá-los.
       allow read: if signedIn()
         && (resource.data.customerId == request.auth.uid || resource.data.storeId == request.auth.uid || isDev());
       allow create: if signedIn()
         && !maintenanceOn()
+        && orderShapeOk(request.resource.data)
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.status == 'pendente'
         && request.resource.data.items is list

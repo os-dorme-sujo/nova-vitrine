@@ -5,6 +5,8 @@ import {
 } from '../sdk.js';
 import { session, refreshSession } from '../state.js';
 import { bindForm, UserError, field, digits, isCPF, isCNPJ, markSvg, toast, friendly } from '../util.js';
+import { cpfNoticeHtml } from '../legal.js';
+import { consentFieldsHtml, bindConsent, readConsent, askConsent } from '../consent.js';
 
 const shell = (inner) => `
   <section class="auth">
@@ -26,9 +28,15 @@ async function signInWithGoogle() {
     try {
       const ref = doc(db, 'users', user.uid);
       if (!(await getDoc(ref)).exists()) {
+        // Primeiro acesso: pede idade e aceite. Sem isso, a conta recém-criada no Auth é apagada e nada é gravado.
+        const consent = await askConsent({ minAge: 14 });
+        if (!consent) {
+          await deleteUser(user).catch(() => signOut(auth).catch(() => {}));
+          throw new UserError('Cadastro cancelado. Nenhum dado foi salvo.');
+        }
         await setDoc(ref, {
           role: 'customer', name: user.displayName ?? '', email: user.email ?? '',
-          phone: '', address: '', createdAt: serverTimestamp(),
+          phone: '', address: '', ...consent, createdAt: serverTimestamp(),
         });
       }
     } catch (e) {
@@ -113,11 +121,13 @@ export function signupView({ root }) {
       ${field('password', 'Senha (mínimo 6 caracteres)', 'type="password" autocomplete="new-password" required minlength="6"')}
       ${field('phone', 'Número para contato', 'type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" required')}
       ${field('address', 'Endereço de entrega', 'autocomplete="street-address" placeholder="Rua, número, bairro, cidade" required maxlength="200"')}
+      ${consentFieldsHtml()}
       <button class="btn btn-primary btn-block" type="submit">Criar conta</button>
     </form>
     ${googleBlock}
     <p class="switch">Já tem uma conta? <a href="#/login"><strong>Entrar</strong></a></p>`);
 
+  bindConsent(root.querySelector('#signup'));
   bindForm(root.querySelector('#signup'), async (fd) => {
     const name = String(fd.get('name')).trim();
     const phone = digits(fd.get('phone'));
@@ -125,9 +135,10 @@ export function signupView({ root }) {
     if (name.length < 3) throw new UserError('Informe seu nome completo.');
     if (phone.length < 10 || phone.length > 11) throw new UserError('Informe um telefone com DDD.');
     if (address.length < 8) throw new UserError('Informe o endereço completo.');
+    const consent = readConsent(fd, { minAge: 14 }); // bloqueia menores de 14 anos antes de criar a conta
     await registerAccount({
       email: String(fd.get('email')).trim(), password: String(fd.get('password')), name,
-      profile: { role: 'customer', phone, address },
+      profile: { role: 'customer', phone, address, ...consent },
     });
   });
   bindGoogle(root);
@@ -139,7 +150,8 @@ export function merchantSignupView({ root }) {
     <p class="muted">Cadastre sua loja e publique sua vitrine na NOVA Vitrine.</p>
     <form id="merchant">
       ${errorBox}
-      ${field('document', 'CPF ou CNPJ', 'inputmode="numeric" required maxlength="18"')}
+      ${field('document', 'CPF ou CNPJ', 'inputmode="numeric" required maxlength="18" aria-describedby="doc-note"')}
+      ${cpfNoticeHtml('doc-note')}
       ${field('storeName', 'Nome da loja', 'required minlength="2" maxlength="80"')}
       <label class="field" for="f-style"><span>Estilo de roupa</span>
         <select id="f-style" name="style" required>
@@ -150,10 +162,12 @@ export function merchantSignupView({ root }) {
       </label>
       ${field('email', 'E-mail de acesso', 'type="email" autocomplete="email" required')}
       ${field('password', 'Senha (mínimo 6 caracteres)', 'type="password" autocomplete="new-password" required minlength="6"')}
+      ${consentFieldsHtml({ adultOnly: true })}
       <button class="btn btn-primary btn-block" type="submit">Cadastrar loja</button>
     </form>
     <p class="switch">Já tem acesso? <a href="#/login"><strong>Entrar</strong></a></p>`);
 
+  bindConsent(root.querySelector('#merchant'));
   bindForm(root.querySelector('#merchant'), async (fd) => {
     const document_ = digits(fd.get('document'));
     const storeName = String(fd.get('storeName')).trim();
@@ -161,9 +175,10 @@ export function merchantSignupView({ root }) {
     if (!isCPF(document_) && !isCNPJ(document_)) throw new UserError('CPF ou CNPJ inválido.');
     if (storeName.length < 2) throw new UserError('Informe o nome da loja.');
     if (!['Masculina', 'Feminina', 'Ambos'].includes(style)) throw new UserError('Escolha o estilo de roupa.');
+    const consent = readConsent(fd, { minAge: 18 });
     await registerAccount({
       email: String(fd.get('email')).trim(), password: String(fd.get('password')), name: storeName,
-      profile: { role: 'merchant', document: document_ },
+      profile: { role: 'merchant', document: document_, ...consent },
       store: { name: storeName, style },
     });
   });
