@@ -1,5 +1,5 @@
 // NOVA Vitrine: service worker.
-const VERSION = 'nv-v11';
+const VERSION = 'nv-v18';
 const STATIC_CACHE = `${VERSION}-static`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const RUNTIME_MAX_ENTRIES = 60;
@@ -7,7 +7,7 @@ const NETWORK_TIMEOUT_MS = 4000;
 const INDEX = './';
 
 const SHELL = [
-  INDEX, 'manifest.webmanifest', 'css/styles.css',
+  INDEX, 'manifest.webmanifest', 'css/styles.css', 'css/theme-nova.css',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/pwa.js', 'js/sdk.js', 'js/firebase.js', 'js/firebase-config.js',
   'js/util.js', 'js/state.js', 'js/router.js', 'js/telemetry.js', 'js/flags.js', 'js/chaos.js', 'js/wishlist.js', 'js/recent.js', 'js/recentbar.js', 'js/filters.js', 'js/shipping.js', 'js/pix.js', 'js/share.js', 'js/timeline.js', 'js/rebuy.js',
@@ -19,16 +19,16 @@ const OFFLINE_HTML = `<!doctype html>
 <html lang="pt-BR"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#06141B">
+<meta name="theme-color" content="#15191B">
 <title>Sem conexão · NOVA Vitrine</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:max(1.5rem,env(safe-area-inset-top)) 1.5rem max(1.5rem,env(safe-area-inset-bottom));background:#06141B;color:#CCD0CF;font:400 1rem/1.5 "Liberation Sans",Arimo,Arial,Helvetica,sans-serif;text-align:center}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:max(1.5rem,env(safe-area-inset-top)) 1.5rem max(1.5rem,env(safe-area-inset-bottom));background:#15191B;color:#CCD0CF;font:400 1rem/1.5 "Liberation Sans",Arimo,Arial,Helvetica,sans-serif;text-align:center}
 main{max-width:360px}
 svg{width:64px;height:64px;margin-bottom:1.25rem}
 h1{margin:0 0 .5rem;font:600 1.6rem/1.15 "URW Gothic Demi","URW Gothic","Century Gothic","Trebuchet MS",sans-serif}
 p{margin:0 0 1.5rem;color:#9BA8AB}
-button{min-height:48px;padding:.7rem 1.6rem;border:0;border-radius:12px;background:#2F5BDB;color:#FFFFFF;font:700 1rem "Liberation Sans",Arimo,Arial,sans-serif;cursor:pointer}
+button{min-height:48px;padding:.7rem 1.2rem;border:0;border-radius:6px;background:#2F5BDB;color:#FFFFFF;font:700 1rem "Liberation Sans",Arimo,Arial,sans-serif;cursor:pointer}
 button:focus-visible{outline:3px solid #8BA6F5;outline-offset:3px}
 </style></head>
 <body><main>

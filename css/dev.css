@@ -1,41 +1,21 @@
-/* Tema do painel dev: grafite com laranja. Tudo escopado em main.dev-theme; o resto do app não é afetado. */
+/* Ajustes de densidade para o painel dev. Tokens e componentes vêm de theme-nova.css. */
+body:has(main.dev-theme) { --bg-surface: #242A2D; --bg-surface-hover: #32393C; }
+body:has(main.dev-theme)::before { content: none; background: none; }
+body:has(main.dev-theme) .site-header { background: #15191B; }
+body:has(main.dev-theme) ::selection { background: rgba(47, 91, 219, .48); color: #FFFFFF; }
 
-body:has(main.dev-theme) {
-  --bg-deep: #121212;
-  --bg-surface: #212121;
-  --bg-surface-hover: #2C2C2C;
-  --accent-muted: #4A4A4A;
-  --accent-light: #A8A8A8;
-  --text-main: #E6E6E6;
-  --primary-action: #F26B1D;
-  --primary-soft: #FF9A5A;
-  --on-primary: #121212;
-  --glass: rgba(33, 33, 33, .84);
-  --glass-strong: rgba(33, 33, 33, .96);
-  --line: rgba(255, 255, 255, .14);
-  --line-soft: rgba(255, 255, 255, .07);
-}
-body:has(main.dev-theme)::before {
-  background: radial-gradient(60rem 34rem at 88% -10%, rgba(242, 107, 29, .1), transparent 65%);
-}
-body:has(main.dev-theme) .site-header { background: rgba(18, 18, 18, .82); }
-body:has(main.dev-theme) ::selection { background: rgba(242, 107, 29, .55); color: #121212; }
-
-/* Sem pílulas e sem sombras azuis herdadas do tema base */
-.dev-theme .btn, .dev-theme .chip, .dev-theme .status, .dev-theme .badge { border-radius: 8px; }
+/* Controles compactos para o painel técnico */
+.dev-theme .btn, .dev-theme .chip, .dev-theme .status, .dev-theme .badge { border-radius: 6px; }
 .dev-theme .btn-primary, .dev-theme .btn-primary:hover, .dev-theme .btn-primary:active { box-shadow: none; }
-.dev-theme .btn-secondary { background: rgba(255, 255, 255, .05); }
-.dev-theme .btn-secondary:hover { background: rgba(255, 255, 255, .1); }
-.dev-theme .chip { background: rgba(255, 255, 255, .05); }
-.dev-theme .chip:hover { background: rgba(255, 255, 255, .1); }
+.dev-theme .btn-secondary { background: #32393C; border-color: #68757A; }
+.dev-theme .btn-secondary:hover { background: rgba(47, 91, 219, .12); border-color: var(--primary-soft); }
+.dev-theme .chip { background: #242A2D; }
+.dev-theme .chip:hover { background: #32393C; }
 .dev-theme .chip[aria-pressed=true], .dev-theme .admin-nav a[aria-current=page] { box-shadow: none; }
-.dev-theme .stat-icon { background: rgba(242, 107, 29, .16); }
+.dev-theme .stat-icon { background: rgba(47, 91, 219, .14); }
 
-.dev-theme input, .dev-theme select, .dev-theme textarea { background: #181818; }
-.dev-theme input:focus, .dev-theme select:focus, .dev-theme textarea:focus {
-  background: #181818;
-  box-shadow: 0 0 0 3px rgba(242, 107, 29, .35);
-}
+.dev-theme input, .dev-theme select, .dev-theme textarea { background: #15191B; }
+.dev-theme input:focus, .dev-theme select:focus, .dev-theme textarea:focus { background: #15191B; box-shadow: 0 0 0 3px rgba(47, 91, 219, .22); }
 
 .dev-theme th { background: rgba(0, 0, 0, .25); }
 .dev-theme tbody tr:nth-child(even) { background: rgba(255, 255, 255, .03); }
@@ -56,8 +36,8 @@ body:has(main.dev-theme) ::selection { background: rgba(242, 107, 29, .55); colo
 .dev-theme .test-row p { margin: .15rem 0 0; }
 
 .palette { margin: 12vh auto auto; width: min(560px, 94vw); background: var(--glass-strong); border-radius: 8px; overflow: hidden; }
-.palette-input { min-height: 54px; padding: .8rem 1.1rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: #181818; font-size: 1rem; }
-.palette-input:focus { background: #181818; box-shadow: inset 0 -2px 0 var(--primary-action); }
+.palette-input { min-height: 54px; padding: .8rem 1.1rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: #15191B; font-size: 1rem; }
+.palette-input:focus { background: #15191B; box-shadow: inset 0 -2px 0 var(--primary-action); }
 .palette-list { list-style: none; margin: 0; padding: .4rem; max-height: 50vh; max-height: 50dvh; overflow: auto; }
 .palette-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .65rem .8rem; border-radius: 8px; cursor: pointer; }
 .palette-item small { color: var(--accent-light); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

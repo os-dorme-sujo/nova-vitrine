@@ -80,7 +80,7 @@ async function boot() {
       const cartLabel = n ? `Carrinho, ${n} ${n === 1 ? 'item' : 'itens'}` : 'Carrinho';
       nav = link('#/', 'store', 'Lojas', shops) + link('#/pedidos', 'orders', 'Meus pedidos', current('pedidos'))
         + link('#/favoritos', 'heart', 'Favoritos', current('favoritos'))
-        + link('#/carrinho', 'bag', 'Carrinho', current('carrinho', 'checkout'), badge, cartLabel) + acct + action('data-logout', 'logout', 'Sair');
+        + link('#/carrinho', 'cart', 'Carrinho', current('carrinho', 'checkout'), badge, cartLabel) + acct + action('data-logout', 'logout', 'Sair');
     }
     if (installMode()) nav += action('data-install', 'download', 'Instalar App', ' install-btn');
     const active = document.activeElement;
