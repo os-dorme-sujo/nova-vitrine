@@ -1,0 +1,14 @@
+private-data/
+.env*
+*.backup
+*.dump
+*.log
+node_modules/
+dist/
+supabase/
+tests/
+scripts/legacy.*
+firebase.json
+firestore.rules
+docs/
+.git/

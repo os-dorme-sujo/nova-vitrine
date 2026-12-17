@@ -11,7 +11,7 @@ export const digits = (v) => String(v ?? '').replace(/\D/g, '');
 export function safeUrl(v) {
   try {
     const u = new URL(String(v).trim());
-    return u.protocol === 'https:' ? u.href : '';
+    return u.protocol === 'https:' && !u.username && !u.password && u.href.length <= 2048 ? u.href : '';
   } catch {
     return '';
   }
@@ -58,7 +58,10 @@ const readAsDataURL = (file) => new Promise((resolve, reject) => {
 
 const loadImage = (src, name) => new Promise((resolve, reject) => {
   const img = new Image();
-  img.onload = () => resolve(img);
+  img.onload = () => {
+    if (img.naturalWidth * img.naturalHeight > 24000000) reject(new UserError('Imagem grande demais. Limite de 24 megapixels.'));
+    else resolve(img);
+  };
   img.onerror = () => reject(new UserError(`"${name}" não é uma imagem compatível. Use JPG, PNG ou WebP.`));
   img.src = src;
 });
@@ -85,7 +88,7 @@ function encodeJpeg(img, maxSide, maxChars) {
 }
 
 export async function imageFileToDataUrl(file) {
-  if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     throw new UserError(`"${file.name}" não é um arquivo de imagem compatível.`);
   }
   if (file.size > IMG_LIMITS.fileBytes) throw new UserError(`"${file.name}" tem mais de 20 MB.`);
@@ -120,7 +123,7 @@ export const storeInfoHtml = (s) => {
 // Logotipo: recorte quadrado central, 256 px, JPEG de até ~20 mil caracteres (cabe fácil no documento da loja).
 export const LOGO_LIMITS = { side: 256, chars: 20_000 };
 export async function imageFileToLogo(file) {
-  if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
     throw new UserError(`"${file.name}" não é um arquivo de imagem compatível.`);
   }
   if (file.size > IMG_LIMITS.fileBytes) throw new UserError(`"${file.name}" tem mais de 20 MB.`);
@@ -151,7 +154,7 @@ export const effPrice = (p) => (p.promoPrice > 0 && p.promoPrice < p.price ? p.p
 export const discountPct = (p) => Math.round((1 - effPrice(p) / p.price) * 100);
 
 export const fmtDate = (ts) =>
-  ts?.toDate ? ts.toDate().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '...';
+  ts ? new Date(ts).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '...';
 
 export const STATUS_FLOW = ['pendente', 'confirmado', 'separando', 'enviado', 'entregue'];
 export const STATUS_ALL = [...STATUS_FLOW, 'cancelado'];
@@ -227,33 +230,46 @@ export function isCNPJ(v) {
 
 export class UserError extends Error {}
 
-const AUTH_MSG = {
-  'auth/invalid-credential': 'E-mail ou senha incorretos.',
-  'auth/wrong-password': 'E-mail ou senha incorretos.',
-  'auth/user-not-found': 'E-mail ou senha incorretos.',
-  'auth/email-already-in-use': 'Este e-mail já possui uma conta.',
-  'auth/weak-password': 'A senha precisa ter ao menos 6 caracteres.',
-  'auth/invalid-email': 'E-mail inválido.',
-  'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos.',
-  'auth/network-request-failed': 'Sem conexão. Verifique sua internet.',
-  'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Libere pop-ups e tente de novo.',
-  'auth/account-exists-with-different-credential': 'Já existe uma conta com este e-mail. Entre com e-mail e senha.',
-  'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase Authentication.',
-};
+const messages = new Map(Object.entries({
+    invalid_credentials: 'Confira seu e-mail e sua senha.',
+    email_not_confirmed: 'Confirme seu e-mail antes de entrar.',
+    weak_password: 'Escolha uma senha mais forte.',
+    over_request_rate_limit: 'Muitas tentativas. Aguarde antes de tentar novamente.',
+    over_email_send_rate_limit: 'Aguarde antes de solicitar outro e-mail.',
+    denied: 'Você não tem permissão para esta ação.',
+    limited: 'Limite de operações atingido. Tente mais tarde.',
+    invalid: 'Revise os campos e os limites informados.',
+    merchant: 'Confirme a maioridade e use o mesmo documento das suas outras lojas.',
+    consent: 'Verifique a data de nascimento e o aceite dos termos.',
+    duplicate: 'Este cadastro já existe.',
+    unavailable: 'Um item está indisponível na quantidade solicitada.',
+    in_combo: 'Remova o produto dos combos antes de excluí-lo.',
+    changed: 'Dados alterados ou produto reservado. Atualize a tela e tente novamente.',
+    maintenance: 'Pedidos suspensos durante a manutenção.',
+    coupon: 'O cupom não está disponível para este pedido.',
+    transition: 'O andamento deste pedido mudou. Atualize a tela.',
+    price: 'O preço mudou. Volte ao carrinho e revise o total.',
+    retry_mismatch: 'Confira seus pedidos antes de tentar novamente.',
+}));
 
 export function friendly(ex) {
-  if (ex instanceof UserError) return ex.message;
-  if (ex?.code && AUTH_MSG[ex.code]) return AUTH_MSG[ex.code];
-  if (ex?.code === 'permission-denied') { console.error(ex); return 'Você não tem permissão para esta ação.'; }
-  console.error(ex);
-  return 'Algo deu errado. Tente novamente.';
+    if (ex instanceof UserError) return ex.message;
+    return messages.get(ex?.code) ?? messages.get(ex?.message) ?? 'Não foi possível concluir. Tente novamente.';
 }
 
 export function bindForm(form, handler) {
-  form.noValidate = true;
+  form.noValidate = false;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = form.querySelector('[type=submit]');
+    if (btn?.disabled || !form.reportValidity()) return;
+    if (form.querySelector('input[autocomplete="new-password"]')) {
+        const password = form.elements.namedItem('password').value;
+        if (new TextEncoder().encode(password).length > 72 || password.trim().length < 12) {
+            toast('Use pelo menos 12 caracteres e no máximo 72 bytes.', 'error');
+            return;
+        }
+    }
     const err = form.querySelector('.form-error');
     if (err) err.hidden = true;
     if (btn) btn.disabled = true;

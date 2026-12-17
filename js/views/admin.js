@@ -1,8 +1,4 @@
-import { db } from '../firebase.js';
-import {
-  collection, doc, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where,
-  serverTimestamp, Timestamp,
-} from '../sdk.js';
+import { productImages, managedList, managedStore, observe, command, orders as loadOrders } from '../data.js';
 import { session } from '../state.js';
 import {
   esc, icon, safeImg, parseMoney, bindMoney, imageFileToDataUrl, makeThumb, IMG_LIMITS, brl, toCents, fromCents, toast, UserError, bindForm, field, openModal, fmtDate,
@@ -17,22 +13,33 @@ const TABS = [
   ['cupons', 'Cupons', 'tag'], ['pedidos', 'Pedidos', 'orders'], ['perguntas', 'Perguntas', 'chat'], ['perfil', 'Perfil da loja', 'store'],
 ];
 const sid = () => session.store.id;
-const sub = (name) => collection(db, 'stores', sid(), name);
-const list = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 const errorBox = '<p class="form-error" role="alert" tabindex="-1" hidden></p>';
 const thumb = (url) => `<div class="thumb-img">${url ? `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer">` : `<div class="ph">${markSvg('mark')}</div>`}</div>`;
 const byName = (a, b) => a.name.localeCompare(b.name, 'pt-BR');
 
 export async function adminView(ctx) {
-  const tab = TABS.some(([k]) => k === ctx.params.tab) ? ctx.params.tab : 'resumo';
+  const storeId = sid();
+  const shop = await managedStore(storeId);
+  if (!ctx.isCurrent()) return;
+  session.store = shop;
+  const tabs = TABS.filter(([key]) => shop.role === 'owner' || !['perfil', 'cupons'].includes(key));
+  const tab = tabs.some(([k]) => k === ctx.params.tab) ? ctx.params.tab : 'resumo';
   ctx.root.innerHTML = `
     <section class="page admin">
       <aside class="admin-nav">
         <p class="admin-store">${esc(session.store.name)}</p>
-        <nav aria-label="Painel do lojista">${TABS.map(([k, l, ico]) => `<a href="#admin/${k}" ${k === tab ? 'aria-current="page"' : ''}>${icon(ico)}<span>${l}</span></a>`).join('')}</nav>
+        <nav aria-label="Painel do lojista">${tabs.map(([k, l, ico]) => `<a href="#admin/${k}" ${k === tab ? 'aria-current="page"' : ''}>${icon(ico)}<span>${l}</span></a>`).join('')}</nav>
       </aside>
       <div class="admin-main" id="panel"></div>
     </section>`;
+  ctx.onCleanup(observe(() => managedStore(storeId), current => {
+    if (current.role !== shop.role) location.reload();
+  }, () => {
+    if (ctx.isCurrent()) {
+      document.querySelectorAll('dialog[open]').forEach(d => d.close());
+      ctx.root.innerHTML = '<section class="page empty"><h1>Não foi possível validar o acesso à loja.</h1><a href="#/conta">Voltar à conta</a></section>';
+    }
+  }));
   const panel = ctx.root.querySelector('#panel');
   ({
     resumo: tabResumo, produtos: tabProdutos, combos: tabCombos,
@@ -41,26 +48,30 @@ export async function adminView(ctx) {
 }
 
 function watchOrders(ctx, cb) {
-  let first = true;
-  const q = query(collection(db, 'orders'), where('storeId', '==', sid()));
-  const unsub = onSnapshot(q, (snap) => {
+  const id = sid();
+  let previous;
+  ctx.onCleanup(observe(() => loadOrders(id), (items) => {
     if (!ctx.isCurrent()) return;
-    if (!first && snap.docChanges().some((c) => c.type === 'added' && !c.doc.metadata.hasPendingWrites)) toast('Novo pedido recebido.');
-    first = false;
-    cb(list(snap).sort((a, b) => (b.createdAt?.toMillis?.() ?? Infinity) - (a.createdAt?.toMillis?.() ?? Infinity)));
-  }, (e) => { console.error(e); toast('Falha ao carregar pedidos.', 'error'); });
-  ctx.onCleanup(unsub);
+    if (previous && items.some(o => !previous.has(o.id))) toast('Novo pedido recebido.');
+    previous = new Set(items.map(o => o.id));
+    cb(items);
+  }, () => { cb([]); toast('Falha ao carregar pedidos.', 'error'); }));
 }
 
 function watch(ctx, name, cb) {
-  const unsub = onSnapshot(sub(name), (snap) => { if (ctx.isCurrent()) cb(list(snap)); },
-    (e) => { console.error(e); toast('Falha ao carregar dados.', 'error'); });
-  ctx.onCleanup(unsub);
+  const id = sid();
+  ctx.onCleanup(observe(() => managedList(name, id), items => {
+    if (ctx.isCurrent()) cb(items);
+  }, () => { cb([]); toast('Falha ao carregar dados.', 'error'); }));
 }
 
-async function remove(ref, label) {
-  if (!confirm(`Excluir "${label}"? Esta ação não pode ser desfeita.`)) return;
-  try { await deleteDoc(ref); toast('Item excluído.'); } catch (e) { toast(friendly(e), 'error'); }
+async function remove(kind, item) {
+  if (!confirm(`Excluir "${item.name ?? item.code}"? Esta ação não pode ser desfeita.`)) return;
+  try {
+    const key = kind === 'coupon' ? { code: item.code } : { id: item.id };
+    await command('remove_' + kind, { storeId: sid(), ...key, version: item.version });
+    toast('Item excluído.');
+  } catch (e) { toast(friendly(e), 'error'); }
 }
 
 /* ---------- Resumo ---------- */
@@ -119,10 +130,10 @@ function tabResumo(panel, ctx) {
   panel.innerHTML = `
     <div class="exec-head">
       ${logo ? `<img class="store-logo" src="${esc(logo)}" alt="" referrerpolicy="no-referrer">` : `<span class="monogram" aria-hidden="true">${esc(s.name.charAt(0).toUpperCase())}</span>`}
-      <div class="exec-title"><h1>${esc(s.name)}</h1><p class="muted">Vendas e pedidos da sua loja, atualizados em tempo real.</p></div>
-      <a class="btn btn-secondary btn-small" href="#admin/perfil">Editar perfil</a>
+      <div class="exec-title"><h1>${esc(s.name)}</h1><p class="muted">Vendas e pedidos da sua loja, atualizados automaticamente.</p></div>
+      ${s.role === 'owner' ? '<a class="btn btn-secondary btn-small" href="#admin/perfil">Editar perfil</a>' : ''}
     </div>
-    ${!s.address || !s.phone ? '<p class="flag">Complete o perfil da loja (endereço e telefone) para os clientes entrarem em contato. <a href="#admin/perfil">Completar agora</a></p>' : ''}
+    ${s.role === 'owner' && (!s.address || !s.phone) ? '<p class="flag">Complete o perfil da loja (endereço e telefone) para os clientes entrarem em contato. <a href="#admin/perfil">Completar agora</a></p>' : ''}
     <div id="stats" class="stats"></div>
     <div class="charts">
       <section class="panel chart-card"><h2>Vendas nos últimos 7 dias (R$)</h2><p id="week-total" class="muted small"></p><div id="chart-days"></div></section>
@@ -133,7 +144,7 @@ function tabResumo(panel, ctx) {
     const valid = orders.filter((o) => o.status !== 'cancelado');
     const revenue = valid.reduce((s, o) => s + o.total, 0);
     const today = new Date().toDateString();
-    const todayCount = orders.filter((o) => o.createdAt?.toDate?.().toDateString() === today).length;
+    const todayCount = orders.filter((o) => new Date(o.createdAt).toDateString() === today).length;
     const pending = orders.filter((o) => o.status === 'pendente').length;
     const stat = (ico, label, value) =>
       `<div class="stat"><span class="stat-icon">${icon(ico)}</span><div><span class="stat-label">${label}</span><strong>${value}</strong></div></div>`;
@@ -149,7 +160,7 @@ function tabResumo(panel, ctx) {
     });
     const perDay = days.map((d) => ({
       label: d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''),
-      value: valid.filter((o) => o.createdAt?.toDate?.().toDateString() === d.toDateString()).reduce((s, o) => s + o.total, 0),
+      value: valid.filter((o) => new Date(o.createdAt).toDateString() === d.toDateString()).reduce((s, o) => s + o.total, 0),
     }));
     const weekTotal = perDay.reduce((s, x) => s + x.value, 0);
     panel.querySelector('#week-total').textContent = weekTotal ? `Total no período: ${brl(weekTotal)}` : '';
@@ -190,9 +201,18 @@ function tabProdutos(panel, ctx) {
   panel.addEventListener('click', (e) => {
     if (e.target.closest('#new')) return productForm(null, items);
     const ed = e.target.closest('[data-edit]');
-    if (ed) return productForm(items.find((p) => p.id === ed.dataset.edit), items);
+    if (ed) {
+      const item = items.find(p => p.id === ed.dataset.edit);
+      ed.disabled = true;
+      productImages(sid(), item.id).then(data => {
+        if (!ctx.isCurrent()) return;
+        if (!data) throw new UserError('Produto indisponível.');
+        productForm({ ...item, images: data.images }, items);
+      }).catch(error => toast(friendly(error), 'error')).finally(() => { ed.disabled = false; });
+      return;
+    }
     const del = e.target.closest('[data-del]');
-    if (del) { const p = items.find((x) => x.id === del.dataset.del); remove(doc(sub('products'), p.id), p.name); }
+    if (del) { const p = items.find((x) => x.id === del.dataset.del); remove('product', p); }
     return undefined;
   });
 }
@@ -214,12 +234,12 @@ function productForm(item, all) {
       </div>
       <div class="row2">
         ${field('category', 'Categoria', `required maxlength="60" list="cats" value="${esc(p.category)}"`)}
-        ${field('stock', 'Estoque (unidades)', `type="number" step="1" min="0" required value="${p.stock ?? 0}"`)}
+        ${field('stock', 'Estoque (unidades)', `type="number" step="1" min="0" max="1000000" required value="${p.stock ?? 0}"`)}
       </div>
       <datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       <fieldset class="field">
         <legend>Imagens do produto (até ${IMG_LIMITS.max})</legend>
-        <input id="f-files" type="file" accept="image/*" multiple aria-describedby="up-help">
+        <input id="f-files" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="up-help">
         <p id="up-help" class="muted small">JPG, PNG ou WebP. Cada imagem é reduzida automaticamente antes de salvar. A primeira é a imagem principal.</p>
         <p id="up-status" class="upload-status small" role="status"></p>
         <ul id="img-list" class="img-list"></ul>
@@ -299,10 +319,9 @@ function productForm(item, all) {
     const data = {
       name, description: String(fd.get('description')).trim(), price, promoPrice,
       category: String(fd.get('category')).trim(), stock, images: [...imgs], thumb,
-      active: fd.has('active'), updatedAt: serverTimestamp(),
+      active: fd.has('active'),
     };
-    if (item) await updateDoc(doc(sub('products'), item.id), data);
-    else await addDoc(sub('products'), { ...data, createdAt: serverTimestamp() });
+    await command('product', { storeId: sid(), id: item?.id, version: item?.version, ...data });
     toast('Produto salvo.');
     d.close();
   });
@@ -340,7 +359,7 @@ function tabCombos(panel, ctx) {
     const ed = e.target.closest('[data-edit]');
     if (ed) return comboForm(combos.find((c) => c.id === ed.dataset.edit), products);
     const del = e.target.closest('[data-del]');
-    if (del) { const c = combos.find((x) => x.id === del.dataset.del); remove(doc(sub('combos'), c.id), c.name); }
+    if (del) { const c = combos.find((x) => x.id === del.dataset.del); remove('combo', c); }
     return undefined;
   });
 }
@@ -353,7 +372,7 @@ function comboForm(item, products) {
       ${errorBox}
       ${field('name', 'Nome do combo', `required maxlength="120" value="${esc(c.name)}"`)}
       <label class="field" for="f-description"><span>Descrição</span><textarea id="f-description" name="description" rows="3" maxlength="1000" required>${esc(c.description)}</textarea></label>
-      ${field('image', 'Imagem (URL https)', `type="url" value="${esc(c.image)}"`)}
+      ${field('image', 'Imagem (URL https)', `type="url" maxlength="2048" value="${esc(c.image)}"`)}
       <fieldset class="field"><legend><strong>Produtos do combo (mínimo 2)</strong></legend>
         ${products.map((p) => `<label class="check"><input type="checkbox" name="productIds" value="${esc(p.id)}" ${c.productIds.includes(p.id) ? 'checked' : ''}> ${esc(p.name)} <span class="muted">${brl(effPrice(p))}</span></label>`).join('')}
       </fieldset>
@@ -369,15 +388,14 @@ function comboForm(item, products) {
     const image = String(fd.get('image')).trim();
     const name = String(fd.get('name')).trim();
     if (name.length < 2) throw new UserError('Informe o nome do combo.');
-    if (ids.length < 2) throw new UserError('Selecione ao menos 2 produtos.');
+    if (ids.length < 2 || ids.length > 20) throw new UserError('Selecione de 2 a 20 produtos.');
     if (!(price > 0)) throw new UserError('Informe um preço válido.');
     if (image && !safeImg(image)) throw new UserError('Use uma URL https válida na imagem.');
     const data = {
       name, description: String(fd.get('description')).trim(), image: image ? safeImg(image) : '',
-      price, productIds: ids, active: fd.has('active'), updatedAt: serverTimestamp(),
+      price, productIds: ids, active: fd.has('active'),
     };
-    if (item) await updateDoc(doc(sub('combos'), item.id), data);
-    else await addDoc(sub('combos'), { ...data, createdAt: serverTimestamp() });
+    await command('combo', { storeId: sid(), id: item?.id, version: item?.version, ...data });
     toast('Combo salvo.');
     d.close();
   });
@@ -396,7 +414,7 @@ function tabCupons(panel, ctx) {
           <td>${c.type === 'percent' ? `${c.value}%` : brl(c.value)}</td>
           <td>${c.maxPerCustomer}x</td>
           <td>${c.minOrder ? brl(c.minOrder) : '-'}</td>
-          <td>${c.expiresAt?.toDate ? c.expiresAt.toDate().toLocaleDateString('pt-BR') : 'Sem validade'}</td>
+          <td>${c.expiresAt ? new Date(c.expiresAt).toLocaleDateString('pt-BR') : 'Sem validade'}</td>
           <td>${c.active ? 'Ativo' : 'Inativo'}</td>
           <td><div class="row-actions"><button class="btn btn-secondary btn-small" data-edit="${esc(c.id)}" type="button">Editar</button><button class="btn btn-secondary btn-small" data-del="${esc(c.id)}" type="button">Excluir</button></div></td>
         </tr>`).join('')}</tbody></table>`
@@ -408,14 +426,14 @@ function tabCupons(panel, ctx) {
     const ed = e.target.closest('[data-edit]');
     if (ed) return couponForm(items.find((c) => c.id === ed.dataset.edit));
     const del = e.target.closest('[data-del]');
-    if (del) remove(doc(sub('coupons'), del.dataset.del), del.dataset.del);
+    if (del) remove('coupon', items.find(c => c.id === del.dataset.del));
     return undefined;
   });
 }
 
 function couponForm(item) {
   const c = item ?? { type: 'percent', value: 10, maxPerCustomer: 1, minOrder: 0, active: true };
-  const expires = c.expiresAt?.toDate ? c.expiresAt.toDate().toISOString().slice(0, 10) : '';
+  const expires = c.expiresAt ? new Date(c.expiresAt).toLocaleDateString('sv-SE') : '';
   const d = openModal(item ? `Editar cupom ${item.id}` : 'Novo cupom', `
     <form id="cp">
       ${errorBox}
@@ -427,7 +445,7 @@ function couponForm(item) {
         ${field('value', c.type === 'percent' ? 'Percentual (1 a 100)' : 'Valor (R$)', `type="number" step="0.01" min="0.01" required value="${c.type === 'percent' ? c.value : fromCents(c.value)}"`)}
       </div>
       <div class="row2">
-        ${field('maxPerCustomer', 'Usos por cliente', `type="number" step="1" min="1" required value="${c.maxPerCustomer}"`)}
+        ${field('maxPerCustomer', 'Usos por cliente', `type="number" step="1" min="1" max="1000" required value="${c.maxPerCustomer}"`)}
         ${field('minOrder', 'Pedido mínimo (R$, opcional)', `type="number" step="0.01" min="0" value="${c.minOrder ? fromCents(c.minOrder) : ''}"`)}
       </div>
       ${field('expiresAt', 'Válido até (opcional)', `type="date" value="${expires}"`)}
@@ -459,21 +477,22 @@ function couponForm(item) {
     const dateRaw = String(fd.get('expiresAt'));
     const data = {
       code, type, value, maxPerCustomer, minOrder: minRaw ? toCents(minRaw) : 0,
-      expiresAt: dateRaw ? Timestamp.fromDate(new Date(`${dateRaw}T23:59:59`)) : null,
-      active: fd.has('active'), updatedAt: serverTimestamp(),
+      expiresAt: dateRaw ? new Date(`${dateRaw}T23:59:59`).toISOString() : null,
+      active: fd.has('active'),
     };
-    if (item) {
-      await updateDoc(doc(sub('coupons'), code), data);
-    } else {
-      if ((await getDoc(doc(sub('coupons'), code))).exists()) throw new UserError('Já existe um cupom com este código.');
-      await setDoc(doc(sub('coupons'), code), { ...data, createdAt: serverTimestamp() });
-    }
+    if (data.minOrder < 0 || data.minOrder > 999999999 || maxPerCustomer > 1000) throw new UserError('Verifique os limites do cupom.');
+    await command('coupon', { storeId: sid(), version: item?.version, ...data });
     toast('Cupom salvo.');
     d.close();
   });
 }
 
 /* ---------- Pedidos ---------- */
+
+const transitions = {
+  pendente: ['confirmado', 'cancelado'], confirmado: ['separando', 'cancelado'],
+  separando: ['enviado', 'cancelado'], enviado: ['entregue'], entregue: [], cancelado: [],
+};
 
 function tabPedidos(panel, ctx) {
   panel.innerHTML = '<h1>Pedidos</h1><div id="chips" class="chips" role="group" aria-label="Filtrar por status"></div><div id="orders"><p class="loading">Carregando pedidos...</p></div>';
@@ -500,7 +519,7 @@ function tabPedidos(panel, ctx) {
             <div class="total"><span>Total</span><span>${brl(o.total)}</span></div>
           </div>
           <label class="field" for="st-${esc(o.id)}"><span>Andamento</span>
-            <select id="st-${esc(o.id)}" data-status="${esc(o.id)}">${STATUS_ALL.map((s) => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${STATUS_LABEL[s]}</option>`).join('')}</select>
+            <select id="st-${esc(o.id)}" data-status="${esc(o.id)}" ${transitions[o.status].length ? "" : "disabled"}>${[o.status, ...transitions[o.status]].map((s) => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${STATUS_LABEL[s]}</option>`).join('')}</select>
           </label>
         </div>
       </details>`).join('') : '<p class="muted">Nenhum pedido neste filtro.</p>';
@@ -515,7 +534,7 @@ function tabPedidos(panel, ctx) {
     const sel = e.target.closest('[data-status]');
     if (!sel) return;
     try {
-      await updateDoc(doc(db, 'orders', sel.dataset.status), { status: sel.value, updatedAt: serverTimestamp() });
+      await command('advance', { storeId: sid(), id: sel.dataset.status, status: sel.value });
       toast('Status atualizado.');
     } catch (err) {
       toast(friendly(err), 'error');

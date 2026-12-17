@@ -1,1 +1,13 @@
-.vercel
+.vercel/
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+*.log
+*.dump
+*.backup
+private-data/
+__pycache__/

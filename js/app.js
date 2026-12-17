@@ -1,7 +1,7 @@
-import { firebaseConfig } from './firebase-config.js';
+import { configured } from './supabase-config.js';
 import { markSvg, esc, icon } from './util.js';
 import { initConnectionStatus, installMode, promptInstall, registerServiceWorker } from './pwa.js';
-import { installTelemetry } from './telemetry.js';
+
 import { renderFooter } from './legal.js';
 import { installInteractions } from './interactions.js';
 import { installCardPreviews } from './card-preview.js';
@@ -9,18 +9,17 @@ import { installCardPreviews } from './card-preview.js';
 const header = document.getElementById('header');
 const main = document.getElementById('main');
 
-installTelemetry();
+
 installInteractions(header);
 initConnectionStatus();
 registerServiceWorker();
 renderFooter();
 
-if (firebaseConfig.apiKey.startsWith('COLE_')) {
+if (!configured) {
   header.innerHTML = `<div class="bar"><span class="brand">${markSvg()}<span>NOVA VITRINE</span></span></div>`;
-  main.innerHTML = `<section class="page empty"><h1>Configure o Firebase</h1><p>Edite <code>js/firebase-config.js</code> com os dados do seu projeto e recarregue a página.</p></section>`;
+  main.innerHTML = '<section class="page empty"><h1>Serviço indisponível</h1><p>A configuração do Supabase está incompleta.</p></section>';
 } else {
-  boot().catch((error) => {
-    console.error('Falha ao iniciar a aplicação', error);
+  boot().catch(() => {
     main.innerHTML = `<section class="page startup">
       <h1>Não foi possível carregar</h1>
       <p class="muted">Verifique sua conexão e tente novamente.</p>
@@ -31,8 +30,8 @@ if (firebaseConfig.apiKey.startsWith('COLE_')) {
 }
 
 async function boot() {
-  const [{ auth }, sdk, state, router, authViews, shop, admin, conta, flagsMod, wishMod, catalog] = await Promise.all([
-    import('./firebase.js'), import('./sdk.js'), import('./state.js'), import('./router.js'),
+  const [state, router, authViews, shop, admin, conta, flagsMod, wishMod, catalog] = await Promise.all([
+    import('./state.js'), import('./router.js'),
     import('./views/auth.js'), import('./views/shop.js'), import('./views/admin.js'), import('./views/conta.js'),
     import('./flags.js'), import('./wishlist.js'), import('./views/catalog.js'),
   ]);
@@ -43,6 +42,9 @@ async function boot() {
   route('login', authViews.loginView, 'guest');
   route('cadastro', authViews.signupView, 'guest');
   route('lojista', authViews.merchantSignupView, 'guest');
+  route('completar', authViews.completeView, 'onboarding');
+  route('completar-loja', authViews.completeMerchantView, 'onboarding');
+  route('redefinir', authViews.resetView, 'recovery');
   route('conta', conta.contaView);
   route('', shop.storesView);
   route('loja/:storeId', catalog.storefrontView);
@@ -62,11 +64,10 @@ async function boot() {
   route('admin', admin.adminView, 'merchant');
   route('admin/:tab', admin.adminView, 'merchant');
 
-  // Rotas do painel dev (importação dinâmica)
-  const lazyDev = (name) => async (ctx) => (await import('./views/dev.js'))[name](ctx);
-  route('jheyriq', lazyDev('devLoginView'), 'any');
-  route('dev-painel', lazyDev('devPanelView'), 'any');
-  route('dev-painel/:tab', lazyDev('devPanelView'), 'any');
+  const dev = async (ctx) => (await import('./views/dev.js')).devPanelView(ctx);
+  route('dev-painel', dev);
+  route('dev-painel/:tab', dev);
+  route('jheyriq', dev);
 
   const searchQ = () => {
     const part = location.hash.replace(/^#\/?/, '').split('/');
@@ -86,8 +87,9 @@ async function boot() {
     const acct = link('#/conta', 'user', 'Conta', current('conta'));
     let nav = '';
     if (session.user && session.store) {
-      nav = link('#admin', 'dashboard', 'Painel', current('admin')) + link('#/', 'store', 'Vitrines', shops) + link('#/favoritos', 'heart', 'Favoritos', current('favoritos')) + acct + action('data-logout', 'logout', 'Sair');
-    } else if (session.user) {
+      nav = link('#admin', 'dashboard', 'Painel', current('admin')) + link('#/', 'store', 'Vitrines', shops) + link('#/favoritos', 'heart', 'Favoritos', current('favoritos'))
+        + (cart.count() ? link('#/carrinho', 'cart', 'Carrinho', current('carrinho', 'checkout')) : '') + acct + action('data-logout', 'logout', 'Sair');
+    } else if (session.profile) {
       const n = cart.count();
       const badge = n ? `<span class="cart-count" aria-hidden="true">${n}</span>` : '';
       const cartLabel = n ? `Carrinho, ${n} ${n === 1 ? 'item' : 'itens'}` : 'Carrinho';
@@ -95,14 +97,15 @@ async function boot() {
         + link('#/favoritos', 'heart', 'Favoritos', current('favoritos'))
         + link('#/carrinho', 'cart', 'Carrinho', current('carrinho', 'checkout'), badge, cartLabel) + acct + action('data-logout', 'logout', 'Sair');
     }
+    if (session.user && !session.profile) nav = action('data-logout', 'logout', 'Sair');
     if (installMode()) nav += action('data-install', 'download', 'Instalar App', ' install-btn');
     const active = document.activeElement;
     const typing = active?.id === 'hs-q' ? active.value : null;
-    const search = session.user
+    const search = session.profile
       ? `<form class="header-search" role="search"><label class="sr-only" for="hs-q">Buscar produtos em todas as lojas</label><input id="hs-q" name="q" type="search" maxlength="80" autocomplete="off" placeholder="Buscar produtos" value="${esc(typing ?? searchQ())}"><button class="btn btn-primary btn-small" type="submit" aria-label="Buscar">${icon('search')}</button></form>`
       : '';
     header.innerHTML = `<div class="bar">${brand}${search}<nav aria-label="Principal">${nav}</nav></div>`;
-    if (typing !== null) {
+    if (typing !== null && session.profile) {
       const input = header.querySelector('#hs-q');
       input.focus();
       input.setSelectionRange?.(typing.length, typing.length);
@@ -110,7 +113,7 @@ async function boot() {
   };
 
   header.addEventListener('click', (e) => {
-    if (e.target.closest('[data-logout]')) sdk.signOut(auth).catch((err) => console.error(err));
+    if (e.target.closest('[data-logout]')) state.logout();
     if (e.target.closest('[data-install]')) promptInstall();
   });
   header.addEventListener('submit', (e) => {
@@ -126,17 +129,14 @@ async function boot() {
   onSession(() => {
     closePreviews();
     renderHeader();
-    if (session.user) {
+    flagsMod.flags.stop();
+    wishMod.wishlist.stop();
+    if (session.profile) {
       flagsMod.flags.start();
       wishMod.wishlist.start();
-    } else {
-      flagsMod.flags.stop();
-      wishMod.wishlist.stop();
     }
     render();
   });
 
   await startSession();
 }
-
-window.addEventListener('unhandledrejection', (e) => console.error('Erro não tratado:', esc(e.reason?.message ?? e.reason)));

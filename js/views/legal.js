@@ -67,10 +67,10 @@ export function privacyView({ root }) {
   root.innerHTML = page('Política de Privacidade', `<p>Esta política explica como ${name} (CNPJ/CPF ${doc}), com sede em ${addr}, trata dados pessoais na NOVA Vitrine, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018, "LGPD").</p>`, [
     section(1, 'Controlador e encarregado', `<p>O controlador é o responsável identificado acima. O canal para assuntos de privacidade${LEGAL.dpoName ? ` (encarregado: ${esc(LEGAL.dpoName)})` : ''} é ${channel()}.</p>`),
     section(2, 'Dados que tratamos', ul([
-      '<strong>Conta:</strong> nome, e-mail e senha (gerenciada pelo Firebase Authentication) ou acesso pela sua conta Google.',
+      '<strong>Conta:</strong> nome, e-mail e senha (gerenciada pelo Supabase Auth) ou acesso pela sua conta Google ou Apple.',
       '<strong>Idade e consentimentos:</strong> data de nascimento, autorização do responsável (quando aplicável), data e versão do aceite dos Termos e preferência de e-mail.',
       '<strong>Entrega e contato:</strong> telefone, endereço e CEP.',
-      '<strong>Lojistas:</strong> CPF ou CNPJ e os dados públicos da loja (nome, endereço, telefone, horário, cidade, logotipo e chave PIX, se informada).',
+      '<strong>Lojistas:</strong> CPF ou CNPJ e os dados públicos da loja (nome, endereço, telefone, horário, cidade, logotipo). Se configurada, a chave PIX é exibida ao comprador no pagamento do pedido.',
       '<strong>Pedidos:</strong> itens, valores, cupom, observação e os dados de entrega informados.',
       '<strong>Atividade:</strong> favoritos, avaliações e perguntas (exibimos apenas o primeiro nome e a inicial do sobrenome).',
     ])),
@@ -84,7 +84,7 @@ export function privacyView({ root }) {
     section(4, 'CPF e CNPJ', '<p>O CPF ou CNPJ do Lojista é usado exclusivamente para emissão de comprovante fiscal e prevenção a fraudes. Fica no perfil privado do titular e não aparece na vitrine pública.</p>'),
     section(5, 'Com quem compartilhamos', ul([
       '<strong>Lojista:</strong> recebe os dados do pedido (nome, telefone, endereço e itens) para entregar e emitir o documento fiscal.',
-      '<strong>Google (Firebase):</strong> hospeda os dados e a autenticação, como operador, podendo tratá-los fora do Brasil, com as garantias contratuais do provedor (art. 33 da LGPD).',
+      '<strong>Supabase:</strong> hospeda os dados e a autenticação, como operador, podendo tratá-los fora do Brasil, com as garantias contratuais do provedor (art. 33 da LGPD).',
       '<strong>Equipe técnica da plataforma:</strong> pessoas autorizadas podem consultar pedidos para suporte, prevenção a fraudes e auditoria.',
       '<strong>Autoridades:</strong> quando exigido por lei ou ordem judicial.',
       'Não vendemos dados pessoais.',
@@ -99,7 +99,7 @@ export function privacyView({ root }) {
     ])}<p>Para exercer seus direitos, escreva para ${channel()}. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>`),
     section(8, 'Crianças e adolescentes', '<p>Não aceitamos cadastro de menores de 14 anos. Entre 14 e 17 anos, o cadastro exige a autorização do responsável legal, e o tratamento dos dados observa o melhor interesse do adolescente (art. 14 da LGPD).</p>'),
     section(9, 'Segurança', '<p>Usamos conexão segura (HTTPS), controle de acesso por conta e regras que limitam cada usuário aos próprios dados e a lojista apenas aos pedidos da sua loja. Em caso de incidente com risco relevante, comunicaremos os titulares e a ANPD, conforme a lei.</p>'),
-    section(10, 'Armazenamento no seu dispositivo', '<p>Usamos o armazenamento do navegador apenas para o funcionamento do app: carrinho, produtos vistos recentemente, CEP informado, sessão e cache para uso offline. Não usamos cookies de publicidade. O login com Google pode usar cookies do próprio Google.</p>'),
+    section(10, 'Armazenamento no seu dispositivo', '<p>Usamos o armazenamento do navegador apenas para o funcionamento do app: sessão, carrinho, produtos recentes e CEP na aba, verificador temporário de login e cache de arquivos da interface. Não usamos cookies de publicidade. Os provedores de login podem usar cookies próprios.</p>'),
     section(11, 'Alterações', '<p>Podemos atualizar esta política. A versão vigente e sua data aparecem no topo desta página.</p>'),
   ]);
 }

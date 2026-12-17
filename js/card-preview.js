@@ -49,7 +49,7 @@ export function installCardPreviews(catalog, session) {
         dialog.innerHTML = `
             <div class="modal-head">
                 <h2>${titles[type]}</h2>
-                ${session.store ? '' : `<a href="#/carrinho" class="btn btn-ghost">${icon('cart')} Carrinho</a>`}
+                <a href="#/carrinho" class="btn btn-ghost">${icon('cart')} Carrinho</a>
                 <button type="button" class="icon-btn" aria-label="Fechar" data-close autofocus>&times;</button>
             </div>
             <div class="modal-body" tabindex="-1"><p class="loading" role="status">Carregando...</p></div>`;
@@ -76,7 +76,7 @@ export function installCardPreviews(catalog, session) {
             dialog.close();
             dialog.remove();
             for (const cleanup of cleanups) {
-                try { cleanup(); } catch (error) { console.error(error); }
+                try { cleanup(); } catch { /* recurso já encerrado */ }
             }
             if (restore) {
                 const fallback = stack.at(-1)?.root ?? document.getElementById('main');
@@ -108,7 +108,7 @@ export function installCardPreviews(catalog, session) {
             ? catalog.storefrontView(ctx)
             : catalog.itemView(ctx, type === 'combo' ? 'combo' : 'product');
         view.catch((error) => {
-            console.error(error);
+
             if (ctx.isCurrent()) root.innerHTML = errorHtml;
         });
     }
@@ -124,7 +124,8 @@ export function installCardPreviews(catalog, session) {
         if (!link || link.target || link.hasAttribute('download')) return;
         const match = /^#\/(loja|produto|combo)\/([^/]+)(?:\/([^/]+))?$/.exec(link.hash);
         if (!match || (match[1] !== 'loja' && !match[3])) return;
-        const params = { storeId: decodeURIComponent(match[2]), id: match[3] && decodeURIComponent(match[3]) };
+        if (![match[2], match[3]].every(value => !value || /^[a-f0-9-]{36}$/i.test(value))) return;
+        const params = { storeId: match[2], id: match[3] };
         event.preventDefault();
         expand(card, link, match[1], params);
     });

@@ -1,5 +1,4 @@
-import { db } from './firebase.js';
-import { doc, getDoc } from './sdk.js';
+import { catalog } from './data.js';
 import { recent } from './recent.js';
 import { esc, brl, safeImg, effPrice, markSvg } from './util.js';
 
@@ -7,14 +6,13 @@ const thumb = (url, alt) => (url
   ? `<img src="${esc(url)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
   : `<div class="ph">${markSvg('mark')}</div>`);
 
-// Os dados vêm do Firestore a cada abertura, então preço e disponibilidade nunca ficam velhos.
+// Os dados vêm do catálogo a cada abertura, então preço e disponibilidade nunca ficam velhos.
 export async function mountRecent(el, ctx, exclude = '') {
   if (!el) return;
   const refs = recent.list().filter((r) => `${r.storeId}:${r.id}` !== exclude).slice(0, 10);
   if (!refs.length) { el.innerHTML = ''; return; }
   const docs = await Promise.all(refs.map((r) =>
-    getDoc(doc(db, 'stores', r.storeId, 'products', r.id))
-      .then((s) => (s.exists() && s.data().active !== false ? { storeId: r.storeId, id: s.id, ...s.data() } : null))
+    catalog('products', r.storeId, r.id)
       .catch(() => null)));
   if (!ctx.isCurrent()) return;
   const items = docs.filter(Boolean);

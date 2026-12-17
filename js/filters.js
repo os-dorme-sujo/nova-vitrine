@@ -35,7 +35,7 @@ export function applyFilters(items, f) {
     const price = effPrice(p);
     if (f.min != null && price < f.min) continue;
     if (f.max != null && price > f.max) continue;
-    if (f.inStock && (p.stock ?? 0) <= 0) continue;
+    if (f.inStock && !p.available) continue;
     out.push({ p, s });
   }
   const byName = (a, b) => a.p.name.localeCompare(b.p.name, 'pt-BR');

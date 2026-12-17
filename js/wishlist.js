@@ -1,6 +1,5 @@
-// Lista de desejos em users/{uid}/wishlist/{storeId_productId}. Um único listener de clique cuida de todos os botões [data-fav].
-import { auth, db } from './firebase.js';
-import { collection, doc, setDoc, deleteDoc, onSnapshot, serverTimestamp } from './sdk.js';
+import { session } from './state.js';
+import { favorites, command, observe } from './data.js';
 import { esc, icon, toast, friendly } from './util.js';
 import { swapIcon } from './interactions.js';
 
@@ -29,13 +28,11 @@ function syncButtons() {
 }
 
 async function toggle(storeId, id) {
-  const uid = auth.currentUser?.uid;
+  const uid = session.user?.id;
   if (!uid) return;
   const key = wishKey(storeId, id);
-  const ref = doc(db, 'users', uid, 'wishlist', key);
   try {
-    if (keys.has(key)) await deleteDoc(ref);
-    else await setDoc(ref, { storeId, productId: id, createdAt: serverTimestamp() });
+    await command(keys.has(key) ? 'unwish' : 'wish', { storeId, productId: id });
   } catch (e) {
     toast(friendly(e), 'error');
   }
@@ -47,7 +44,7 @@ export const wishlist = {
   items: () => items.slice(),
   start() {
     if (unsub) return;
-    const uid = auth.currentUser?.uid;
+    const uid = session.user?.id;
     if (!uid) return;
     if (!bound) {
       bound = true;
@@ -59,17 +56,17 @@ export const wishlist = {
         toggle(storeId, id);
       });
     }
-    unsub = onSnapshot(collection(db, 'users', uid, 'wishlist'), (snap) => {
-      items = snap.docs.map((d) => ({ key: d.id, ...d.data() }))
-        .sort((a, b) => (b.createdAt?.toMillis?.() ?? Infinity) - (a.createdAt?.toMillis?.() ?? Infinity));
+    unsub = observe(favorites, (rows) => {
+      items = rows.map(r => ({ ...r, key: wishKey(r.storeId, r.productId) }));
       keys.clear();
       items.forEach((i) => keys.add(i.key));
       loaded = true;
       syncButtons();
       window.dispatchEvent(new Event('wishlist:changed'));
     }, (e) => {
-      console.error('Falha ao carregar os favoritos', e);
-      unsub = null;
+      loaded = true;
+      toast('Não foi possível carregar os favoritos.', 'error');
+      window.dispatchEvent(new Event('wishlist:changed'));
     });
   },
   stop() {

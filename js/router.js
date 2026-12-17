@@ -1,4 +1,4 @@
-import { session } from './state.js';
+import { session, logout, refreshSession } from './state.js';
 import { toast, notFoundHtml, errorHtml } from './util.js';
 
 const routes = [];
@@ -20,7 +20,9 @@ function match(segs) {
     const params = {};
     let ok = true;
     r.segs.forEach((s, i) => {
-      if (s.startsWith(':')) params[s.slice(1)] = decodeURIComponent(segs[i]);
+      if (s.startsWith(':')) {
+        try { params[s.slice(1)] = decodeURIComponent(segs[i]); } catch { ok = false; }
+      }
       else if (s !== segs[i]) ok = false;
     });
     if (ok) return { r, params };
@@ -30,28 +32,39 @@ function match(segs) {
 
 export async function render() {
   const my = ++token;
-  cleanups.splice(0).forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
+  cleanups.splice(0).forEach((fn) => { try { fn(); } catch { /* view descartada */ } });
   if (!session.ready) return;
 
   const root = document.getElementById('main');
+  root.replaceChildren();
+  if (session.failed) {
+    root.innerHTML = '<section class="page empty"><h1>Não foi possível validar a sessão</h1><button class="btn btn-primary" data-retry>Tentar de novo</button> <button class="btn btn-secondary" data-out>Sair</button></section>';
+    root.querySelector('[data-retry]').onclick = () => refreshSession();
+    root.querySelector('[data-out]').onclick = logout;
+    return;
+  }
   const segs = location.hash.slice(1).split('/').filter(Boolean);
   const m = match(segs);
   if (!m) { root.innerHTML = notFoundHtml; return; }
 
   const { r, params } = m;
   const authed = !!session.user;
-  if (r.access === 'guest' && authed) {
+  if (authed && !session.profile && !['any', 'onboarding', 'recovery'].includes(r.access)) {
+    go(sessionStorage.getItem('nv:merchant') === 'yes' ? 'completar-loja' : 'completar');
+    return;
+  }
+  if ((r.access === 'guest' && authed) || (r.access === 'onboarding' && session.profile)) {
     const next = sessionStorage.getItem('nv:next');
     sessionStorage.removeItem('nv:next');
-    if (next) location.replace(next); else go(session.store ? 'admin' : '');
+    if (next && /^#\/?(?:loja|produto|combo|admin|busca|favoritos|carrinho|checkout|conta|pedidos|dev-painel|jheyriq)(?:\/[^#\s]*)?$/.test(next)) location.replace(next);
+    else go(session.store ? 'admin' : '');
     return;
   }
   if (r.access !== 'guest' && r.access !== 'any' && !authed) {
-    sessionStorage.setItem('nv:next', location.hash);
+    if (r.access !== 'recovery') sessionStorage.setItem('nv:next', location.hash);
     go('login');
     return;
   }
-  // A proteção real fica nas regras do Firestore; aqui só evitamos mostrar a tela a quem não é lojista.
   if (r.access === 'merchant' && !session.store) {
     toast('Acesso restrito a lojistas.', 'error');
     go('');
@@ -69,7 +82,6 @@ export async function render() {
   try {
     await r.view(ctx);
   } catch (e) {
-    console.error(e);
     if (ctx.isCurrent()) root.innerHTML = errorHtml;
   }
   if (ctx.isCurrent()) window.scrollTo(0, 0);

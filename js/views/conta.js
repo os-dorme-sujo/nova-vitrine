@@ -1,11 +1,7 @@
-// NOVA Vitrine: view "Minha Conta" (rota #/conta, qualquer usuário logado).
-// Blocos: perfil, banner de lojista, carteira, pedidos, endereço/contato e segurança.
-import { auth, db } from '../firebase.js';
-import {
-  collection, doc, query, where, onSnapshot, updateDoc, serverTimestamp,
-  updateProfile, signOut, sendPasswordResetEmail,
-} from '../sdk.js';
-import { session } from '../state.js';
+import { command, observe, orders as loadOrders } from '../data.js';
+import { resetPassword } from '../supabase.js';
+import { session, logout, refreshSession } from '../state.js';
+
 import {
   esc, icon, brl, safeUrl, fmtDate, digits, field, bindForm, openModal, toast, friendly, UserError,
 } from '../util.js';
@@ -47,17 +43,19 @@ function editModal(title, body, save) {
 }
 
 async function saveProfile(patch) {
-  await updateDoc(doc(db, 'users', auth.currentUser.uid), { ...patch, updatedAt: serverTimestamp() });
+  const current = session.user;
+  await command('profile', patch);
+  if (session.user !== current) return;
   session.profile = { ...profile(), ...patch };
 }
 
 export function contaView(ctx) {
   const { root } = ctx;
-  const user = auth.currentUser;
-  const providers = user.providerData.map((p) => p.providerId);
-  const hasPassword = providers.includes('password');
-  const hasGoogle = providers.includes('google.com');
-  const hasApple = providers.includes('apple.com');
+  const user = session.user;
+  const providers = user.app_metadata?.providers ?? [];
+  const hasPassword = providers.includes('email');
+  const hasGoogle = providers.includes('google');
+  const hasApple = providers.includes('apple');
   let orders = [];
 
   root.innerHTML = `
@@ -76,8 +74,8 @@ export function contaView(ctx) {
 
   const drawHead = () => {
     const p = profile();
-    const name = p.name || user.displayName || 'Cliente';
-    const photo = safeUrl(user.photoURL);
+    const name = p.name || 'Cliente';
+    const photo = safeUrl(user.user_metadata?.avatar_url);
     const avatar = photo
       ? `<img class="avatar" src="${esc(photo)}" alt="" referrerpolicy="no-referrer">`
       : `<span class="monogram" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</span>`;
@@ -98,7 +96,10 @@ export function contaView(ctx) {
       ? `<section class="card conta-card conta-banner" aria-label="Sua loja">
            <span class="conta-ico">${icon('store')}</span>
            <div class="copy"><h2>Sua loja está no ar</h2><p>${esc(session.store.name)} já aparece na NOVA Vitrine. Gerencie produtos, cupons e pedidos no painel.</p></div>
+           <label class="field"><span>Loja em uso</span><select data-shop>${session.stores.map(s =>
+              `<option value="${esc(s.id)}" ${s.id === session.store.id ? 'selected' : ''}>${esc(s.name)} · ${s.role === 'owner' ? 'Dono' : 'Operador'}</option>`).join('')}</select></label>
            <a class="btn btn-primary" href="#admin">Abrir painel</a>
+           <button type="button" class="btn btn-secondary" data-start-store>Criar outra loja</button>
          </section>`
       : `<section class="card conta-card conta-banner" aria-labelledby="t-banner">
            <span class="conta-ico">${icon('store')}</span>
@@ -156,18 +157,16 @@ export function contaView(ctx) {
 
   const drawAll = () => { drawHead(); drawBanner(); drawAddr(); drawSec(); };
   drawAll();
+  root.querySelector('[data-shop]')?.addEventListener('change', e => refreshSession(e.target.value));
   drawOrders();
 
-  const unsub = onSnapshot(
-    query(collection(db, 'orders'), where('customerId', '==', user.uid)),
-    (snap) => {
+  const unsub = observe(loadOrders,
+    (items) => {
       if (!ctx.isCurrent()) return;
-      orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.createdAt?.toMillis?.() ?? Infinity) - (a.createdAt?.toMillis?.() ?? Infinity));
+      orders = items;
       drawOrders();
     },
-    (e) => {
-      console.error(e);
+    () => {
       $('#c-wallet').innerHTML = '<p class="muted">Não foi possível carregar a carteira.</p>';
       $('#c-orders').innerHTML = '<p class="muted">Não foi possível carregar os pedidos.</p>';
     },
@@ -176,11 +175,10 @@ export function contaView(ctx) {
 
   root.firstElementChild.addEventListener('click', async (e) => {
     if (e.target.closest('[data-edit-profile]')) {
-      editModal('Editar nome', field('name', 'Nome completo', `required minlength="3" maxlength="100" autocomplete="name" value="${esc(profile().name ?? user.displayName ?? '')}"`), async (fd) => {
+      editModal('Editar nome', field('name', 'Nome completo', `required minlength="3" maxlength="100" autocomplete="name" value="${esc(profile().name ?? '')}"`), async (fd) => {
         const name = String(fd.get('name')).trim();
         if (name.length < 3) throw new UserError('Informe seu nome completo.');
         await saveProfile({ name });
-        await updateProfile(user, { displayName: name }).catch(() => {});
         drawHead();
         toast('Nome atualizado.');
       });
@@ -191,12 +189,12 @@ export function contaView(ctx) {
       const p = profile();
       editModal('Endereço e contato',
         field('address', 'Endereço de entrega', `required maxlength="200" autocomplete="street-address" placeholder="Rua, número, bairro, cidade" value="${esc(p.address ?? '')}"`)
-        + field('phone', 'Telefone com DDD', `type="tel" inputmode="tel" autocomplete="tel" required placeholder="(11) 91234-5678" value="${esc(fmtPhone(p.phone))}"`)
+        + field('phone', 'Telefone com DDD', `type="tel" maxlength="16" inputmode="tel" autocomplete="tel" required placeholder="(11) 91234-5678" value="${esc(fmtPhone(p.phone))}"`)
         + field('cep', 'CEP (opcional)', `inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000" value="${esc(fmtCep(p.cep ?? ''))}"`),
         async (fd) => {
           const address = String(fd.get('address')).trim();
           const phone = digits(fd.get('phone'));
-          const cep = digits(fd.get('cep')).slice(0, 8);
+          const cep = digits(fd.get('cep'));
           if (address.length < 8) throw new UserError('Informe o endereço completo.');
           if (phone.length < 10 || phone.length > 11) throw new UserError('Informe um telefone com DDD.');
           if (cep && cep.length !== 8) throw new UserError('Informe um CEP com 8 dígitos.');
@@ -216,8 +214,8 @@ export function contaView(ctx) {
     if (reset) {
       reset.disabled = true;
       try {
-        await sendPasswordResetEmail(auth, user.email);
-        toast(`Enviamos o link de redefinição para ${user.email}.`);
+        await resetPassword(user.email);
+        toast('Confira seu e-mail para redefinir a senha.');
       } catch (ex) {
         toast(friendly(ex), 'error');
       } finally {
@@ -226,6 +224,6 @@ export function contaView(ctx) {
       return;
     }
 
-    if (e.target.closest('[data-logout]')) signOut(auth).catch((err) => console.error(err));
+    if (e.target.closest('[data-logout]')) logout();
   });
 }

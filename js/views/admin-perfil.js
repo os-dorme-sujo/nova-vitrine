@@ -1,7 +1,4 @@
-// NOVA Vitrine: aba "Perfil da loja" do painel do lojista (#admin/perfil).
-// Lê e grava direto em stores/{uid}. A vitrine pública assina esse mesmo documento, então a mudança aparece na hora.
-import { db } from '../firebase.js';
-import { doc, updateDoc, onSnapshot, serverTimestamp } from '../sdk.js';
+import { managedStore, command, observe } from '../data.js';
 import { session } from '../state.js';
 import { isValidPixKey } from '../pix.js';
 import { fmtCep } from '../shipping.js';
@@ -26,7 +23,7 @@ export function tabPerfil(panel, ctx) {
           <div class="logo-row">
             <div class="logo-box" id="logo-box"></div>
             <div class="logo-actions">
-              <input id="f-logo" type="file" accept="image/*" aria-describedby="logo-help">
+              <input id="f-logo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="logo-help">
               <p id="logo-help" class="muted small">JPG, PNG ou WebP. A imagem é recortada em quadrado e reduzida para 256 px. Fundo transparente vira branco.</p>
               <p id="logo-status" class="upload-status small" role="status"></p>
               <button type="button" class="linkbtn" id="logo-rm" hidden>Remover logotipo</button>
@@ -42,7 +39,7 @@ export function tabPerfil(panel, ctx) {
         </label>
         ${field('address', 'Endereço completo', 'required maxlength="200" autocomplete="street-address" placeholder="Rua, número, bairro, cidade"')}
         <div class="row2">
-          ${field('phone', 'Telefone com DDD', 'type="tel" inputmode="tel" autocomplete="tel" required placeholder="(11) 91234-5678"')}
+          ${field('phone', 'Telefone com DDD', 'type="tel" maxlength="16" inputmode="tel" autocomplete="tel" required placeholder="(11) 91234-5678"')}
           ${field('hours', 'Horário de funcionamento', 'maxlength="120" placeholder="Seg a Sex, 9h às 18h"')}
         </div>
         <div class="row2">
@@ -68,7 +65,8 @@ export function tabPerfil(panel, ctx) {
   const preview = panel.querySelector('#preview');
   const submit = form.querySelector('[type=submit]');
   let logo = '';
-  let dirty = false; // true enquanto há edição local: snapshots não sobrescrevem o que o lojista está digitando
+  let version;
+  let dirty = false; // Preserva a edição local durante novas consultas.
   let busy = false;
 
   const logoImg = (cls) => (logo
@@ -82,7 +80,7 @@ export function tabPerfil(panel, ctx) {
     address: el('address').value.trim(),
     phone: digits(el('phone').value),
     hours: el('hours').value.trim(),
-    cep: digits(el('cep').value).slice(0, 8),
+    cep: digits(el('cep').value),
     city: el('city').value.trim(),
     pixKey: el('pixKey').value.trim(),
   });
@@ -104,6 +102,7 @@ export function tabPerfil(panel, ctx) {
   };
 
   const fill = (s) => {
+    version = s.version;
     el('name').value = s.name ?? '';
     el('style').value = STYLES.some(([k]) => k === s.style) ? s.style : 'Ambos';
     el('description').value = s.description ?? '';
@@ -118,17 +117,15 @@ export function tabPerfil(panel, ctx) {
     drawPreview();
   };
 
-  fill(session.store); // valores já carregados no login; o snapshot abaixo confirma com o servidor
+  fill(session.store);
 
   form.addEventListener('input', () => { dirty = true; drawPreview(); });
 
-  // Tempo real: mudanças vindas de outro aparelho ou do servidor entram sozinhas se não houver edição pendente.
-  const unsub = onSnapshot(doc(db, 'stores', storeId), (snap) => {
-    if (!ctx.isCurrent() || !snap.exists()) return;
-    const s = { id: snap.id, ...snap.data() };
+  const unsub = observe(() => managedStore(storeId), (s) => {
+    if (!ctx.isCurrent()) return;
     Object.assign(session.store, s);
     if (!dirty) fill(s);
-  }, (e) => { console.error(e); toast('Falha ao carregar o perfil da loja.', 'error'); });
+  }, (e) => { toast('Falha ao carregar o perfil da loja.', 'error'); });
   ctx.onCleanup(unsub);
 
   /* ---------- Logotipo ---------- */
@@ -172,7 +169,9 @@ export function tabPerfil(panel, ctx) {
     if (v.cep && v.cep.length !== 8) throw new UserError('Informe o CEP com 8 dígitos.');
     if (v.pixKey && !isValidPixKey(v.pixKey)) throw new UserError('Chave PIX inválida. Use e-mail, +55 com DDD, CPF/CNPJ só com números ou chave aleatória.');
 
-    await updateDoc(doc(db, 'stores', storeId), { ...v, logo, updatedAt: serverTimestamp() });
+    await command('store', { storeId, ...v, logo, version });
+    if (!ctx.isCurrent()) return;
+    version += 1;
     dirty = false;
     Object.assign(session.store, v, { logo });
     const side = document.querySelector('.admin-store');

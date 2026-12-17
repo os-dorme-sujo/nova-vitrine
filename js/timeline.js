@@ -10,7 +10,7 @@ const STEPS = [
 
 export function timelineHtml(o) {
   if (o.status === 'cancelado') {
-    return `<p class="flag timeline-cancel">Pedido cancelado${o.updatedAt?.toDate ? ` em ${esc(fmtDate(o.updatedAt))}` : ''}.</p>`;
+    return `<p class="flag timeline-cancel">Pedido cancelado${o.updatedAt ? ` em ${esc(fmtDate(o.updatedAt))}` : ''}.</p>`;
   }
   const cur = STEPS.findIndex(([k]) => k === o.status);
   return `<ol class="timeline" aria-label="Rastreamento do pedido">${STEPS.map(([key, label, desc], i) => {

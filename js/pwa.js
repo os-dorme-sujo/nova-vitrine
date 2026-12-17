@@ -1,8 +1,8 @@
-import { openModal } from './util.js';
+import { openModal, toast } from './util.js';
 
 const notify = () => window.dispatchEvent(new Event('pwa:changed'));
 
-// O estado da rede é uma indicação do navegador, sem alterar a sessão ou o Firestore.
+// O estado da rede é uma indicação do navegador, sem alterar a sessão ou o banco de dados.
 export function initConnectionStatus() {
   const status = document.getElementById('connection-status');
   if (!status) return;
@@ -59,9 +59,7 @@ export async function promptInstall() {
     await event.prompt();
     const { outcome } = await event.userChoice;
     if (outcome === 'accepted') installed = true;
-  } catch (e) {
-    console.error('Falha no prompt de instalação', e);
-  }
+  } catch { toast('Não foi possível instalar o app.', 'error'); }
   notify();
 }
 
@@ -122,9 +120,7 @@ export function registerServiceWorker() {
       const check = () => reg.update().catch(() => {});
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
       setInterval(check, 60 * 60 * 1000);
-    } catch (e) {
-      console.error('Falha ao registrar o service worker', e);
-    }
+    } catch { toast('O acesso offline está indisponível.', 'error'); }
   };
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register, { once: true });

@@ -1,4 +1,4 @@
-// Rodapé institucional e textos reutilizáveis. Sem dependência do Firebase: carrega antes de qualquer checagem de configuração.
+// Rodapé institucional e textos reutilizáveis. Sem dependência da sessão: carrega antes de qualquer checagem de configuração.
 import { LEGAL, LEGAL_VERSION } from './legal-config.js';
 
 export { LEGAL, LEGAL_VERSION };
@@ -8,7 +8,7 @@ export const cpfNoticeHtml = (id) => `<p class="field-note" id="${id}">${CPF_NOT
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-const missing = '<span class="legal-missing">A preencher em js/legal-config.js</span>';
+const missing = '<span class="legal-missing">Informação indisponível</span>';
 
 const mail = (v) => (isEmail(v) ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : v ? esc(v) : missing);
 const text = (v) => (v ? esc(v) : missing);
@@ -20,8 +20,6 @@ export function missingLegalFields() {
 export function renderFooter() {
   const el = document.getElementById('site-footer');
   if (!el) return;
-  const gaps = missingLegalFields();
-  if (gaps.length) console.warn(`Identificação legal incompleta em js/legal-config.js: ${gaps.join(', ')}.`);
   el.innerHTML = `
     <div class="legal-footer">
       <section aria-labelledby="lf-id">

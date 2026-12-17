@@ -1,12 +1,9 @@
-// Aba "Perguntas" do painel do lojista: responde as dúvidas feitas nas páginas dos produtos.
-import { db } from '../firebase.js';
-import { collection, doc, updateDoc, deleteDoc, onSnapshot, serverTimestamp } from '../sdk.js';
+import { questions, command, observe } from '../data.js';
 import { session } from '../state.js';
 import { esc, fmtDate, toast, friendly } from '../util.js';
 
 export function tabPerguntas(panel, ctx) {
   const sid = session.store.id;
-  const col = collection(db, 'stores', sid, 'questions');
   const drafts = new Map(); // rascunhos sobrevivem aos redesenhos em tempo real
   let items = [];
 
@@ -37,12 +34,11 @@ export function tabPerguntas(panel, ctx) {
       : '<p class="empty muted">Nenhuma pergunta recebida ainda.</p>';
   };
 
-  ctx.onCleanup(onSnapshot(col, (snap) => {
+  ctx.onCleanup(observe(() => questions(sid), (rows) => {
     if (!ctx.isCurrent()) return;
-    items = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => (b.createdAt?.toMillis?.() ?? Infinity) - (a.createdAt?.toMillis?.() ?? Infinity));
+    items = rows;
     draw();
-  }, (e) => { console.error(e); toast('Falha ao carregar as perguntas.', 'error'); }));
+  }, (e) => { toast('Falha ao carregar as perguntas.', 'error'); }));
 
   panel.addEventListener('input', (e) => {
     const ta = e.target.closest('textarea[name=answer]');
@@ -59,7 +55,7 @@ export function tabPerguntas(panel, ctx) {
     const btn = form.querySelector('[type=submit]');
     btn.disabled = true;
     try {
-      await updateDoc(doc(col, id), { answer, answeredAt: serverTimestamp() });
+      await command('answer', { storeId: sid, id, answer });
       drafts.delete(id);
       toast('Resposta publicada.');
     } catch (ex) {
@@ -72,6 +68,6 @@ export function tabPerguntas(panel, ctx) {
   panel.addEventListener('click', async (e) => {
     const del = e.target.closest('[data-del]');
     if (!del || !confirm('Excluir esta pergunta? Esta ação não pode ser desfeita.')) return;
-    try { await deleteDoc(doc(col, del.closest('[data-id]').dataset.id)); toast('Pergunta excluída.'); } catch (ex) { toast(friendly(ex), 'error'); }
+    try { await command('remove_question', { storeId: sid, id: del.closest('[data-id]').dataset.id }); toast('Pergunta excluída.'); } catch (ex) { toast(friendly(ex), 'error'); }
   });
 }

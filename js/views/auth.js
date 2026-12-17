@@ -1,12 +1,10 @@
-import { auth, db } from '../firebase.js';
-import {
-  signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, deleteUser,
-  writeBatch, doc, getDoc, setDoc, serverTimestamp, signOut, GoogleAuthProvider, OAuthProvider, signInWithPopup,
-} from '../sdk.js';
-import { session, refreshSession } from '../state.js';
+import { login, signup, oauth, resetPassword, changePassword } from '../supabase.js';
+import { command } from '../data.js';
+import { refreshSession, logout } from '../state.js';
+import { go } from '../router.js';
 import { bindForm, UserError, field, digits, isCPF, isCNPJ, markSvg, openModal, toast, friendly } from '../util.js';
 import { cpfNoticeHtml } from '../legal.js';
-import { consentFieldsHtml, bindConsent, readConsent, askConsent } from '../consent.js';
+import { consentFieldsHtml, bindConsent, readConsent } from '../consent.js';
 
 const shell = (inner) => `
   <section class="auth">
@@ -20,83 +18,28 @@ const APPLE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" f
 const MAIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3.5 6 8.5 7 8.5-7"/></svg>';
 const googleButton = `<button type="button" class="btn btn-google btn-block" id="google" data-provider="google.com">${GOOGLE_G}<span>Continuar com o Google</span></button>`;
 
-function loginProvider(id) {
-  if (id === 'apple.com') {
-    const provider = new OAuthProvider('apple.com');
-    provider.addScope('email');
-    provider.addScope('name');
-    return provider;
-  }
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  return provider;
-}
-
-async function signInWithProvider(provider) {
-  session.busy = true;
-  try {
-    const { user } = await signInWithPopup(auth, provider);
-    try {
-      const ref = doc(db, 'users', user.uid);
-      if (!(await getDoc(ref)).exists()) {
-        // Primeiro acesso: pede idade e aceite. Sem isso, a conta recém-criada no Auth é apagada e nada é gravado.
-        const consent = await askConsent({ minAge: 14 });
-        if (!consent) {
-          await deleteUser(user).catch(() => signOut(auth).catch(() => {}));
-          throw new UserError('Cadastro cancelado. Nenhum dado foi salvo.');
-        }
-        await setDoc(ref, {
-          role: 'customer', name: user.displayName ?? '', email: user.email ?? '',
-          phone: '', address: '', ...consent, createdAt: serverTimestamp(),
-        });
-      }
-    } catch (e) {
-      session.busy = false;
-      await signOut(auth).catch(() => {});
-      throw e;
-    }
-  } finally {
-    session.busy = false;
-  }
-  await refreshSession();
-}
-
 function bindProviders(root) {
-  const controls = root.querySelectorAll('[data-provider], #continue-email');
-  root.querySelectorAll('[data-provider]').forEach((btn) => btn.addEventListener('click', async () => {
-    const label = btn.querySelector('span');
-    const originalLabel = label.textContent;
-    controls.forEach((control) => { control.disabled = true; });
-    btn.setAttribute('aria-busy', 'true');
-    label.textContent = 'Conectando...';
-    try {
-      await signInWithProvider(loginProvider(btn.dataset.provider));
-    } catch (ex) {
-      if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(ex?.code)) return;
-      const apple = btn.dataset.provider === 'apple.com';
-      if (apple && ['auth/operation-not-allowed', 'auth/configuration-not-found', 'auth/invalid-credential'].includes(ex?.code)) {
-        toast('O acesso com a Apple está indisponível. Tente o Google ou o e-mail.', 'error');
-      } else if (apple && ex?.code === 'auth/popup-blocked') {
-        toast('Permita a abertura da janela da Apple e tente novamente.', 'error');
-      } else {
-        toast(friendly(ex), 'error');
-      }
-    } finally {
-      label.textContent = originalLabel;
-      btn.removeAttribute('aria-busy');
-      controls.forEach((control) => { control.disabled = false; });
-    }
-  }));
+    root.querySelectorAll('[data-provider]').forEach(btn => btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+            sessionStorage.removeItem('nv:merchant');
+            await oauth(btn.dataset.provider === 'apple.com' ? 'apple' : 'google');
+        } catch (error) {
+            toast(friendly(error), 'error');
+            btn.disabled = false;
+        }
+    }));
 }
 
 function openEmailLogin() {
   const dialog = openModal('Continuar com e-mail', `
     <form id="login">
       ${errorBox}
-      ${field('email', 'E-mail', 'type="email" autocomplete="email" required autofocus')}
-      ${field('password', 'Senha', 'type="password" autocomplete="current-password" required')}
+      ${field('email', 'E-mail', 'type="email" autocomplete="email" maxlength="254" required autofocus')}
+      ${field('password', 'Senha', 'type="password" autocomplete="current-password" maxlength="128" required')}
       <button class="btn btn-primary btn-block" type="submit">Entrar</button>
     </form>
+    <button class="linkbtn" type="button" data-forgot>Esqueci minha senha</button>
     <nav class="email-links" aria-label="Cadastro">
       <a href="#/cadastro">Criar conta</a>
       <a href="#/lojista">Seja um lojista</a>
@@ -106,8 +49,17 @@ function openEmailLogin() {
     const email = String(fd.get('email')).trim();
     const password = String(fd.get('password'));
     if (!email || !password) throw new UserError('Informe e-mail e senha.');
-    await signInWithEmailAndPassword(auth, email, password);
+    await login(email, password);
   });
+  dialog.querySelector('[data-forgot]').onclick = async () => {
+    const email = dialog.querySelector('[name=email]');
+    if (!email.reportValidity()) return;
+    try {
+      await resetPassword(email.value.trim());
+      dialog.close();
+      toast('Se houver uma conta para esse e-mail, você receberá um link.');
+    } catch (error) { toast(friendly(error), 'error'); }
+  };
   return dialog;
 }
 
@@ -133,45 +85,59 @@ export function loginView({ root, onCleanup }) {
   bindProviders(root);
 }
 
-async function registerAccount({ email, password, name, profile, store }) {
-  session.busy = true;
-  let cred;
-  try {
-    cred = await createUserWithEmailAndPassword(auth, email, password);
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'users', cred.user.uid), { ...profile, name, email, createdAt: serverTimestamp() });
-    if (store) {
-      batch.set(doc(db, 'stores', cred.user.uid), {
-        ...store, ownerId: cred.user.uid, active: true, createdAt: serverTimestamp(),
-      });
-    }
-    await batch.commit();
-    await updateProfile(cred.user, { displayName: name }).catch(() => {});
-  } catch (e) {
-    if (cred) await deleteUser(cred.user).catch(() => {});
-    throw e;
-  } finally {
-    session.busy = false;
-  }
-  await refreshSession();
+function signupForm({ root }, merchant) {
+    root.innerHTML = shell(`
+        <h1>${merchant ? 'Seja um lojista' : 'Criar conta'}</h1>
+        <p class="muted">Confirme seu e-mail para preencher ${merchant ? 'os dados da loja' : 'seu perfil'} e aceitar os termos de uso.</p>
+        <form id="access">
+            ${errorBox}
+            ${field('email', 'E-mail', 'type="email" required maxlength="254" autocomplete="email"')}
+            ${passwordField()}
+            <button class="btn btn-primary btn-block" type="submit">Continuar</button>
+        </form>
+        <p class="switch">Já tem uma conta? <a href="#/login">Entrar</a></p>`);
+    bindForm(root.querySelector('#access'), async (fd) => {
+        if (merchant) sessionStorage.setItem('nv:merchant', 'yes');
+        else sessionStorage.removeItem('nv:merchant');
+        const data = await signup(String(fd.get('email')).trim(), String(fd.get('password')), merchant);
+        if (!data.session) {
+            root.innerHTML = shell('<h1>Confira seu e-mail</h1><p>Abra o link no mesmo navegador para continuar. Se já tiver uma conta, entre com sua senha.</p><a href="#/login">Voltar ao login</a>');
+        }
+    });
+}
+const passwordField = () => field('password', 'Senha (mínimo 12 caracteres)', 'type="password" autocomplete="new-password" required minlength="12" maxlength="72"');
+export const signupView = ctx => signupForm(ctx, false);
+export const merchantSignupView = ctx => signupForm(ctx, true);
+
+export function resetView({ root }) {
+    root.innerHTML = shell(`<h1>Redefinir senha</h1><form>${errorBox}${passwordField()}
+        <button class="btn btn-primary btn-block" type="submit">Salvar nova senha</button></form>`);
+    bindForm(root.querySelector('form'), async fd => {
+        await changePassword(String(fd.get('password')));
+        await logout();
+        go('login');
+        toast('Senha atualizada. Entre novamente.');
+    });
 }
 
-export function signupView({ root }) {
+async function complete(fields) {
+    const { id } = await command('register', fields);
+    sessionStorage.removeItem('nv:merchant');
+    await refreshSession(id);
+}
+
+export function completeView({ root }) {
   root.innerHTML = shell(`
-    <h1>Criar conta</h1>
+    <h1>Complete seu perfil</h1>
     <form id="signup">
       ${errorBox}
       ${field('name', 'Nome completo', 'autocomplete="name" required minlength="3" maxlength="100"')}
-      ${field('email', 'E-mail', 'type="email" autocomplete="email" required')}
-      ${field('password', 'Senha (mínimo 6 caracteres)', 'type="password" autocomplete="new-password" required minlength="6"')}
-      ${field('phone', 'Número para contato', 'type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" required')}
+      ${field('phone', 'Número para contato', 'type="tel" maxlength="16" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" required')}
       ${field('address', 'Endereço de entrega', 'autocomplete="street-address" placeholder="Rua, número, bairro, cidade" required maxlength="200"')}
       ${consentFieldsHtml()}
       <button class="btn btn-primary btn-block" type="submit">Criar conta</button>
     </form>
-    <div class="divider"><span>ou</span></div>
-    ${googleButton}
-    <p class="switch">Já tem uma conta? <a href="#/login"><strong>Entrar</strong></a></p>`);
+    <p class="switch"><a href="#/completar-loja">Quero cadastrar uma loja</a></p>`);
 
   bindConsent(root.querySelector('#signup'));
   bindForm(root.querySelector('#signup'), async (fd) => {
@@ -181,16 +147,12 @@ export function signupView({ root }) {
     if (name.length < 3) throw new UserError('Informe seu nome completo.');
     if (phone.length < 10 || phone.length > 11) throw new UserError('Informe um telefone com DDD.');
     if (address.length < 8) throw new UserError('Informe o endereço completo.');
-    const consent = readConsent(fd, { minAge: 14 }); // bloqueia menores de 14 anos antes de criar a conta
-    await registerAccount({
-      email: String(fd.get('email')).trim(), password: String(fd.get('password')), name,
-      profile: { role: 'customer', phone, address, ...consent },
-    });
+    const consent = readConsent(fd, { minAge: 14 });
+    await complete({ name, phone, address, ...consent });
   });
-  bindProviders(root);
 }
 
-export function merchantSignupView({ root }) {
+export function completeMerchantView({ root }) {
   root.innerHTML = shell(`
     <h1>Seja um lojista</h1>
     <p class="muted">Cadastre sua loja e publique sua vitrine na NOVA Vitrine.</p>
@@ -206,12 +168,10 @@ export function merchantSignupView({ root }) {
           <option value="Ambos">Ambos</option>
         </select>
       </label>
-      ${field('email', 'E-mail de acesso', 'type="email" autocomplete="email" required')}
-      ${field('password', 'Senha (mínimo 6 caracteres)', 'type="password" autocomplete="new-password" required minlength="6"')}
       ${consentFieldsHtml({ adultOnly: true })}
       <button class="btn btn-primary btn-block" type="submit">Cadastrar loja</button>
     </form>
-    <p class="switch">Já tem acesso? <a href="#/login"><strong>Entrar</strong></a></p>`);
+    <p class="switch"><a href="#/completar">Criar perfil de cliente</a></p>`);
 
   bindConsent(root.querySelector('#merchant'));
   bindForm(root.querySelector('#merchant'), async (fd) => {
@@ -222,10 +182,6 @@ export function merchantSignupView({ root }) {
     if (storeName.length < 2) throw new UserError('Informe o nome da loja.');
     if (!['Masculina', 'Feminina', 'Ambos'].includes(style)) throw new UserError('Escolha o estilo de roupa.');
     const consent = readConsent(fd, { minAge: 18 });
-    await registerAccount({
-      email: String(fd.get('email')).trim(), password: String(fd.get('password')), name: storeName,
-      profile: { role: 'merchant', document: document_, ...consent },
-      store: { name: storeName, style },
-    });
+    await complete({ name: storeName, document: document_, ...consent, store: { name: storeName, style } });
   });
 }

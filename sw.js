@@ -1,24 +1,8 @@
-// NOVA Vitrine: service worker.
-const VERSION = 'nv-v22';
-const STATIC_CACHE = `${VERSION}-static`;
-const RUNTIME_CACHE = `${VERSION}-runtime`;
-const RUNTIME_MAX_ENTRIES = 60;
-const NETWORK_TIMEOUT_MS = 4000;
-const INDEX = './';
-
-const SHELL = [
-  INDEX, 'manifest.webmanifest', 'css/theme-nova.css', 'css/styles.css', 'css/painel.css',
-  'icons/nova-login.webp',
-  'js/interactions.js', 'js/card-preview.js',
-  'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
-  'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png',
-  'js/app.js', 'js/pwa.js', 'js/sdk.js', 'js/firebase.js', 'js/firebase-config.js',
-  'js/util.js', 'js/state.js', 'js/router.js', 'js/telemetry.js', 'js/flags.js', 'js/chaos.js', 'js/wishlist.js', 'js/recent.js', 'js/recentbar.js', 'js/filters.js', 'js/shipping.js', 'js/pix.js', 'js/share.js', 'js/timeline.js', 'js/rebuy.js',
-  'js/views/auth.js', 'js/views/shop.js', 'js/views/admin.js', 'js/views/admin-perfil.js', 'js/views/conta.js', 'js/views/criar-loja.js',
-  'js/views/dev.js', 'js/views/catalog.js', 'js/views/social.js', 'js/views/admin-perguntas.js', 'js/dev/access.js', 'js/dev/mirror.js', 'js/dev/seed.js', 'js/dev/tabs.js', 'js/dev/tools.js', 'js/dev/palette.js', 'js/dev/export.js', 'css/dev.css',
-  'js/consent.js', 'js/legal-config.js', 'js/legal.js', 'js/views/legal.js',
-  'js/dev/popularity.js', 'js/dev/ranking.js',
-];
+// O empacotador gera a lista fechada de arquivos estáticos e a versão por conteúdo.
+const VERSION = 'nv-v24-__HASH__';
+const STATIC_CACHE = VERSION + '-static';
+const SHELL = /*__SHELL__*/ [];
+const urls = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));
 
 const OFFLINE_HTML = `<!doctype html>
 <html lang="pt-BR"><head>
@@ -44,7 +28,7 @@ button:active{background:#234BC1}
 <svg viewBox="258 252 508 520" aria-hidden="true"><path d="M258 252 466 344V654L258 772Z" fill="#2F5BDB"/><path d="M766 252 558 344V654L766 772Z" fill="#CCD0CF"/></svg>
 <h1>Você está sem conexão</h1>
 <p>Não foi possível carregar a NOVA Vitrine agora. Verifique sua internet e tente novamente.</p>
-<button type="button" onclick="location.reload()">Tentar novamente</button>
+<a href="./" style="color:#fff">Tentar novamente</a>
 </main></body></html>`;
 
 const offlineResponse = () => new Response(OFFLINE_HTML, {
@@ -59,79 +43,31 @@ self.addEventListener('install', (event) => {
   );
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    const keep = new Set([STATIC_CACHE, RUNTIME_CACHE]);
-    const names = await caches.keys();
-    await Promise.all(names.filter((name) => /^nv-v\d+-(static|runtime)$/.test(name) && !keep.has(name)).map((name) => caches.delete(name)));
-    await self.clients.claim();
-  })());
+self.addEventListener('activate', event => {
+    event.waitUntil((async () => {
+        const names = await caches.keys();
+        await Promise.all(names.filter(name => /^nv-v\d+(-[a-f0-9]+)?-(static|runtime)$/.test(name) && name !== STATIC_CACHE)
+            .map(name => caches.delete(name)));
+        await self.clients.claim();
+    })());
 });
 
-self.addEventListener('message', (event) => {
-  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+self.addEventListener('message', event => {
+    if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
-const cacheable = (res, allowHtml) =>
-  res.status === 200 && !res.redirected && (allowHtml || !(res.headers.get('content-type') || '').includes('text/html'));
-
-async function staleWhileRevalidate(event, target, cacheKey, allowHtml) {
-  const cache = await caches.open(STATIC_CACHE);
-  const cached = await cache.match(cacheKey);
-  const refresh = fetch(target)
-    .then(async (res) => {
-      if (cacheable(res, allowHtml)) {
-        try { await cache.put(cacheKey, res.clone()); } catch (error) { console.warn('Falha ao atualizar o cache', error); }
-      }
-      return res;
-    })
-    .catch(() => null);
-  if (cached) {
-    event.waitUntil(refresh);
-    return cached;
-  }
-  return refresh;
-}
-
-function fetchWithTimeout(request, ms) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
-}
-
-async function trim(cache, max) {
-  const keys = await cache.keys();
-  await Promise.all(keys.slice(0, Math.max(0, keys.length - max)).map((key) => cache.delete(key)));
-}
-
-async function networkFirst(event, request) {
-  const cache = await caches.open(RUNTIME_CACHE);
-  const cached = await cache.match(request);
-  try {
-    const res = cached ? await fetchWithTimeout(request, NETWORK_TIMEOUT_MS) : await fetch(request);
-    if (res.ok) event.waitUntil(cache.put(request, res.clone()).then(() => trim(cache, RUNTIME_MAX_ENTRIES)));
-    return res;
-  } catch {
-    return cached ?? Response.error();
-  }
-}
-
-const isBackendHost = (hostname) => /(^|\.)(googleapis\.com|google\.com|firebaseio\.com|firebaseapp\.com|cloudfunctions\.net)$/.test(hostname);
-
-self.addEventListener('fetch', (event) => {
-  const { request } = event;
-  if (request.method !== 'GET') return;
-  const url = new URL(request.url);
-
-  if (url.origin === self.location.origin) {
-    if (request.mode === 'navigate') {
-      event.respondWith(staleWhileRevalidate(event, INDEX, INDEX, true).then((res) => res ?? offlineResponse()));
-    } else {
-      event.respondWith(staleWhileRevalidate(event, request, request, false).then((res) => res ?? Response.error()));
-    }
-    return;
-  }
-
-  if (isBackendHost(url.hostname)) return;
-  event.respondWith(networkFirst(event, request));
+self.addEventListener('fetch', event => {
+    const { request } = event;
+    if (request.method !== 'GET' || request.headers.has('Authorization')) return;
+    const url = new URL(request.url);
+    if (url.origin !== self.location.origin || url.search) return;
+    const key = url.pathname === '/' ? new URL('index.html', self.registration.scope).href : url.href;
+    if (!urls.has(key)) return;
+    event.respondWith((async () => {
+        const cached = await (await caches.open(STATIC_CACHE)).match(key);
+        if (cached) return cached;
+        try { return await fetch(request); } catch {
+            return request.mode === 'navigate' ? offlineResponse() : Response.error();
+        }
+    })());
 });

@@ -1,6 +1,5 @@
 // Experiência do comprador: vitrine com filtros, página do produto, busca global e favoritos.
-import { db } from '../firebase.js';
-import { collection, collectionGroup, doc, getDoc, getDocs, onSnapshot, query, limit } from '../sdk.js';
+import { store as readStore, stores as loadStores, catalog, observe } from '../data.js';
 import { esc, safeImg, brl, markSvg, effPrice, icon, toast, notFoundHtml, errorHtml, storeInfoHtml } from '../util.js';
 import { flags } from '../flags.js';
 import { productCard, comboCard, addToCart } from './shop.js';
@@ -16,7 +15,6 @@ const STYLE_LABEL = { Masculina: 'Moda masculina', Feminina: 'Moda feminina', Am
 const media = (url, alt) => (url
   ? `<img src="${esc(url)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
   : `<div class="ph">${markSvg('mark')}</div>`);
-const list = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 const sortedCats = (items) => [...new Set(items.map((p) => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
 function bindAdd(page, find) {
@@ -32,10 +30,9 @@ function bindAdd(page, find) {
 
 export async function storefrontView(ctx) {
   const { root, params: { storeId } } = ctx;
-  const storeSnap = await getDoc(doc(db, 'stores', storeId));
+  let store = await readStore(storeId);
   if (!ctx.isCurrent()) return;
-  if (!storeSnap.exists() || storeSnap.data().active === false) { root.innerHTML = notFoundHtml; return; }
-  let store = { id: storeSnap.id, ...storeSnap.data() };
+  if (!store) { root.innerHTML = notFoundHtml; return; }
   const f = newFilters();
 
   root.innerHTML = `
@@ -66,10 +63,10 @@ export async function storefrontView(ctx) {
   drawStoreHead();
   mountRecent(page.querySelector('#recent'), ctx);
 
-  ctx.onCleanup(onSnapshot(doc(db, 'stores', storeId), (snap) => {
+  ctx.onCleanup(observe(() => readStore(storeId), (current) => {
     if (!ctx.isCurrent()) return;
-    if (!snap.exists() || snap.data().active === false) { root.innerHTML = notFoundHtml; return; }
-    store = { id: snap.id, ...snap.data() };
+    if (!current) { root.innerHTML = notFoundHtml; return; }
+    store = current;
     drawStoreHead();
   }));
 
@@ -82,7 +79,7 @@ export async function storefrontView(ctx) {
     const byId = new Map(products.map((p) => [p.id, p]));
     const validCombos = (flags.get('combos') ? combos : [])
       .map((c) => ({ c, parts: (c.productIds ?? []).map((id) => byId.get(id)).filter(Boolean) }))
-      .filter(({ c, parts }) => parts.length === (c.productIds ?? []).length && parts.length >= 2 && parts.every((p) => (p.stock ?? 0) > 0));
+      .filter(({ c, parts }) => parts.length === (c.productIds ?? []).length && parts.length >= 2 && parts.every((p) => p.available));
     page.querySelector('#combos').innerHTML = validCombos.length
       ? `<h2>Super Combos</h2><div class="grid grid-wide">${validCombos.map(({ c, parts }) => comboCard(store.id, c, parts)).join('')}</div>`
       : '';
@@ -96,13 +93,13 @@ export async function storefrontView(ctx) {
 
   let pending = 2;
   const sub = (name, set) => {
-    ctx.onCleanup(onSnapshot(collection(db, 'stores', storeId, name), (snap) => {
+    ctx.onCleanup(observe(() => catalog(name, storeId), (items) => {
       if (!ctx.isCurrent()) return;
-      set(list(snap).filter((x) => x.active !== false));
+      set(items);
       if (pending > 0) pending -= 1;
       if (pending === 0) loaded = true;
       draw();
-    }, (e) => { console.error(e); toast('Falha ao carregar a vitrine.', 'error'); }));
+    }, (e) => { toast('Falha ao carregar a vitrine.', 'error'); }));
   };
   sub('products', (v) => { products = v; });
   sub('combos', (v) => { combos = v; });
@@ -120,27 +117,25 @@ export async function storefrontView(ctx) {
 
 export async function itemView(ctx, kind) {
   const { root, params: { storeId, id } } = ctx;
-  const [storeSnap, itemSnap] = await Promise.all([
-    getDoc(doc(db, 'stores', storeId)),
-    getDoc(doc(db, 'stores', storeId, kind === 'combo' ? 'combos' : 'products', id)),
+  const [store, item] = await Promise.all([
+    readStore(storeId),
+    catalog(kind === 'combo' ? 'combos' : 'products', storeId, id),
   ]);
   if (!ctx.isCurrent()) return;
-  if (!storeSnap.exists() || !itemSnap.exists() || itemSnap.data().active === false) { root.innerHTML = notFoundHtml; return; }
-  const store = { id: storeSnap.id, ...storeSnap.data() };
-  const item = { id: itemSnap.id, ...itemSnap.data() };
+  if (!store || !item) { root.innerHTML = notFoundHtml; return; }
   if (kind === 'product') recent.add(storeId, id);
 
   let parts = [];
   if (kind === 'combo') {
-    const snaps = await Promise.all((item.productIds ?? []).map((pid) => getDoc(doc(db, 'stores', storeId, 'products', pid))));
+    parts = await Promise.all(item.productIds.map(pid => catalog('products', storeId, pid)));
     if (!ctx.isCurrent()) return;
-    parts = snaps.filter((s) => s.exists() && s.data().active !== false).map((s) => ({ id: s.id, ...s.data() }));
+    if (parts.some(p => !p)) { root.innerHTML = notFoundHtml; return; }
   }
 
   const images = (kind === 'combo' ? [item.image] : item.images ?? []).map(safeImg).filter(Boolean);
   const eff = kind === 'combo' ? item.price : effPrice(item);
   const regular = kind === 'combo' ? parts.reduce((s, p) => s + effPrice(p), 0) : item.price;
-  const stock = kind === 'combo' ? (parts.length && parts.every((p) => (p.stock ?? 0) > 0) ? 99 : 0) : item.stock ?? 0;
+  const stock = kind === 'combo' ? (parts.length && parts.every((p) => p.available) ? 99 : 0) : item.available ? 99 : 0;
   const maxQty = Math.min(stock, 10);
   const url = itemUrl(kind, storeId, id);
   const shareText = `${item.name} por ${brl(eff)} na ${store.name}\n${url}`;
@@ -206,23 +201,11 @@ export async function itemView(ctx, kind) {
 /* ---------- Busca global ---------- */
 
 const SEARCH_LIMIT = 150;
-let searchCache = { at: 0, items: [], capped: false };
-
-// Collection group de produtos de todas as lojas ativas. Cada documento traz as fotos em Base64,
-// por isso o limite e o cache em memória de 2 minutos.
 async function loadCatalog() {
-  if (Date.now() - searchCache.at < 120_000) return searchCache;
-  const [stores, prods] = await Promise.all([
-    getDocs(collection(db, 'stores')),
-    getDocs(query(collectionGroup(db, 'products'), limit(SEARCH_LIMIT))),
-  ]);
-  const names = new Map(stores.docs.filter((d) => d.data().active !== false).map((d) => [d.id, d.data().name]));
-  const items = prods.docs
-    .map((d) => ({ ...d.data(), id: d.id, storeId: d.ref.parent.parent.id }))
-    .filter((p) => names.has(p.storeId) && p.active !== false)
-    .map((p) => ({ ...p, storeName: names.get(p.storeId) }));
-  searchCache = { at: Date.now(), items, capped: prods.size >= SEARCH_LIMIT };
-  return searchCache;
+  const [stores, products] = await Promise.all([loadStores(), catalog('products')]);
+  const names = new Map(stores.map(s => [s.id, s.name]));
+  const items = products.filter(p => names.has(p.storeId)).map(p => ({ ...p, storeName: names.get(p.storeId) }));
+  return { items, capped: products.length >= SEARCH_LIMIT };
 }
 
 export async function searchView(ctx) {
@@ -241,7 +224,7 @@ export async function searchView(ctx) {
   mountRecent(page.querySelector('#recent'), ctx);
 
   let data;
-  try { data = await loadCatalog(); } catch (e) { console.error(e); root.innerHTML = errorHtml; return; }
+  try { data = await loadCatalog(); } catch { if (ctx.isCurrent()) root.innerHTML = errorHtml; return; }
   if (!ctx.isCurrent()) return;
 
   const draw = () => {
@@ -279,13 +262,9 @@ export async function wishlistView(ctx) {
     const refs = wishlist.items().slice(0, 60);
     await Promise.all(refs.map(async (r) => {
       if (!products.has(r.key)) {
-        const s = await getDoc(doc(db, 'stores', r.storeId, 'products', r.productId)).catch(() => null);
-        products.set(r.key, s?.exists() && s.data().active !== false ? { ...s.data(), id: s.id, storeId: r.storeId } : null);
+        products.set(r.key, await catalog('products', r.storeId, r.productId).catch(() => null));
       }
-      if (!stores.has(r.storeId)) {
-        const s = await getDoc(doc(db, 'stores', r.storeId)).catch(() => null);
-        stores.set(r.storeId, s?.exists() && s.data().active !== false ? { id: s.id, name: s.data().name } : null);
-      }
+      if (!stores.has(r.storeId)) stores.set(r.storeId, await readStore(r.storeId).catch(() => null));
     }));
     if (!ctx.isCurrent()) return;
     const shown = refs.map((r) => products.get(r.key)).filter((p) => p && stores.get(p.storeId));

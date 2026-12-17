@@ -1,6 +1,5 @@
 // Estimativa de prazo e frete por região do CEP. Não é cotação de transportadora: o valor final é combinado com a loja.
-import { db } from './firebase.js';
-import { doc, getDoc } from './sdk.js';
+import { store } from './data.js';
 import { session } from './state.js';
 import { esc, brl, digits, icon } from './util.js';
 
@@ -46,22 +45,13 @@ export function shippingNoteHtml(originCep, destCep) {
   return estimateHtml(estimateShipping(originCep, destCep));
 }
 
-const storeCeps = new Map();
-function storeCep(storeId) {
-  if (!storeCeps.has(storeId)) {
-    storeCeps.set(storeId, getDoc(doc(db, 'stores', storeId))
-      .then((s) => (s.exists() ? cleanCep(s.data().cep) : ''))
-      .catch(() => { storeCeps.delete(storeId); return ''; }));
-  }
-  return storeCeps.get(storeId);
-}
-
 export async function mountShipping(el, ctx, storeId) {
   if (!el) return;
-  const origin = await storeCep(storeId);
+  const origin = await store(storeId).then(s => cleanCep(s?.cep)).catch(() => '');
+  const cepKey = 'nv:cep:' + session.user?.id;
   if (!ctx.isCurrent()) return;
   let saved = '';
-  try { saved = cleanCep(sessionStorage.getItem('nv:cep') || session.profile?.cep); } catch { saved = cleanCep(session.profile?.cep); }
+  try { saved = cleanCep(sessionStorage.getItem(cepKey) || session.profile?.cep); } catch { saved = cleanCep(session.profile?.cep); }
   const cepId = (ctx.preview ? 'preview-' : '') + 'ship-cep-' + esc(storeId);
   el.innerHTML = `
     <form class="ship-form" novalidate>
@@ -75,7 +65,7 @@ export async function mountShipping(el, ctx, storeId) {
   const out = el.querySelector('.ship-result');
   const run = () => {
     const cep = cleanCep(form.elements.cep.value);
-    if (cep.length === 8) { try { sessionStorage.setItem('nv:cep', cep); } catch { /* sem armazenamento: vale só agora */ } }
+    if (cep.length === 8) { try { sessionStorage.setItem(cepKey, cep); } catch { /* sem armazenamento: vale só agora */ } }
     out.innerHTML = cep.length === 8 ? shippingNoteHtml(origin, cep) : '<p class="muted small">Informe um CEP com 8 dígitos.</p>';
   };
   form.addEventListener('submit', (e) => { e.preventDefault(); run(); });

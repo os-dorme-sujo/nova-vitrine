@@ -1,8 +1,5 @@
-import { db } from './firebase.js';
-import { doc, onSnapshot } from './sdk.js';
+import { readFlags, observe } from './data.js';
 
-// Fonte única das flags: o painel dev desenha os interruptores a partir desta lista
-// e as regras do Firestore (app_config/flags) aceitam exatamente estas chaves.
 export const FLAG_DEFS = [
   {
     key: 'combos', label: 'Super Combos', fallback: true,
@@ -10,11 +7,11 @@ export const FLAG_DEFS = [
   },
   {
     key: 'coupons', label: 'Cupons no carrinho', fallback: true,
-    hint: 'Mostra o campo de cupom no carrinho e no checkout. Só interface: as regras continuam aceitando cupons válidos.',
+    hint: 'Mostra o campo de cupom no carrinho e no checkout. O banco também verifica esta opção.',
   },
   {
     key: 'maintenance', label: 'Modo manutenção', fallback: false,
-    hint: 'Suspende a criação de pedidos. Também é aplicado nas regras do Firestore, não só na interface.',
+    hint: 'Suspende a criação de pedidos. Também é aplicado no Postgres, não só na interface.',
   },
 ];
 
@@ -29,12 +26,9 @@ export const flags = {
   // Exige usuário autenticado: as regras só liberam a leitura para quem está logado.
   start() {
     if (unsub) return;
-    unsub = onSnapshot(doc(db, 'app_config', 'flags'), (snap) => {
-      values = snap.exists() ? snap.data() : {};
+    unsub = observe(readFlags, (row) => {
+      values = row ?? {};
       window.dispatchEvent(new Event('flags:changed'));
-    }, (e) => {
-      console.error('Falha ao ler as feature flags', e);
-      unsub = null;
     });
   },
   stop() {

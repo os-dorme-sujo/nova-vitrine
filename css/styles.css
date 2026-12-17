@@ -252,7 +252,7 @@ body.has-update:has(.login-view) #toasts { bottom: calc(.5rem + env(safe-area-in
     .login-actions .btn { min-height: 3rem; }
     .login-brand { font-size: 2.25rem; margin-bottom: .5rem; }
 }
-@media (min-aspect-ratio: 6/5) and (min-width: 40rem) {
+@media (min-aspect-ratio: 6/5) and (min-width: 40rem) and (max-width: 59.99rem) {
     .login-view {
         grid-template-columns: 1fr minmax(20rem, 38%);
         grid-template-rows: auto;
@@ -273,9 +273,24 @@ body.has-update:has(.login-view) #toasts { bottom: calc(.5rem + env(safe-area-in
         position: relative;
     }
 }
-@media (min-aspect-ratio: 6/5) and (max-height: 33rem) {
+@media (min-aspect-ratio: 6/5) and (max-height: 33rem) and (max-width: 59.99rem) {
     .login-actions { padding-block: calc(1rem + env(safe-area-inset-top)) calc(.5rem + env(safe-area-inset-bottom)); }
     .login-links a { font-size: .8125rem; }
+}
+@media (min-width: 60rem) {
+    .login-view { grid-template-rows: auto; }
+    .login-view::before, .login-actions { grid-area: 1 / 1; }
+    .login-view::before {
+        background-image: radial-gradient(ellipse 36rem 29rem, rgb(6 20 27 / 90%) 0%, rgb(6 20 27 / 80%) 43%, rgb(6 20 27 / 18%) 100%),
+                          url("../icons/nova-login.webp");
+    }
+    .login-actions {
+        align-self: center;
+        /* A marca e os links reservam a mesma altura em torno dos três botões. */
+        grid-template-rows: 1fr repeat(3, auto) 1fr;
+        padding-block: 1.5rem;
+    }
+    .login-links a { color: var(--text-strong); }
 }
 
 /* Vitrines, catálogos e coleções */
