@@ -285,6 +285,7 @@ body.has-update:has(.login-view) #toasts { bottom: calc(.5rem + env(safe-area-in
     }
     .login-actions {
         align-self: center;
+        justify-self: center;
         /* A marca e os links reservam a mesma altura em torno dos botões. */
         grid-template-rows: 1fr repeat(2, auto) 1fr;
         padding-block: 1.5rem;
