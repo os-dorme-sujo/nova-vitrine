@@ -25,6 +25,17 @@ export async function checked(request) {
 
 const callback = (mode) => location.origin + '/?flow=' + mode;
 
+// Os provedores podem ser ativados no painel depois da publicação da PWA.
+export async function socialProviders(signal) {
+    const response = await fetch(url + '/auth/v1/settings', {
+        headers: { apikey: publishableKey },
+        credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
+    });
+    if (!response.ok) throw new Error('auth_settings');
+    const { external } = await response.json();
+    return { google: external?.google === true };
+}
+
 export async function completeRedirect() {
     const params = new URLSearchParams(location.search);
     const code = params.get('code');
@@ -41,7 +52,7 @@ export const login = (email, password) => checked(auth.signInWithPassword({ emai
 export const signup = (email, password, merchant) => checked(auth.signUp({
     email, password, options: { emailRedirectTo: callback(merchant ? 'store' : 'signup') },
 }));
-export const oauth = (provider) => checked(auth.signInWithOAuth({ provider, options: { redirectTo: callback('oauth') } }));
+export const oauth = () => checked(auth.signInWithOAuth({ provider: 'google', options: { redirectTo: callback('oauth') } }));
 export const resetPassword = (email) => checked(auth.resetPasswordForEmail(email, { redirectTo: callback('reset') }));
 export const changePassword = (password) => checked(auth.updateUser({ password }));
 export const signOut = () => checked(auth.signOut({ scope: 'local' }));

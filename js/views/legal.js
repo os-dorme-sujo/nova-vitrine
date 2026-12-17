@@ -67,7 +67,7 @@ export function privacyView({ root }) {
   root.innerHTML = page('Política de Privacidade', `<p>Esta política explica como ${name} (CNPJ/CPF ${doc}), com sede em ${addr}, trata dados pessoais na NOVA Vitrine, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018, "LGPD").</p>`, [
     section(1, 'Controlador e encarregado', `<p>O controlador é o responsável identificado acima. O canal para assuntos de privacidade${LEGAL.dpoName ? ` (encarregado: ${esc(LEGAL.dpoName)})` : ''} é ${channel()}.</p>`),
     section(2, 'Dados que tratamos', ul([
-      '<strong>Conta:</strong> nome, e-mail e senha (gerenciada pelo Supabase Auth) ou acesso pela sua conta Google ou Apple.',
+      '<strong>Conta:</strong> nome, e-mail e senha (gerenciada pelo Supabase Auth) ou acesso pela sua conta Google.',
       '<strong>Idade e consentimentos:</strong> data de nascimento, autorização do responsável (quando aplicável), data e versão do aceite dos Termos e preferência de e-mail.',
       '<strong>Entrega e contato:</strong> telefone, endereço e CEP.',
       '<strong>Lojistas:</strong> CPF ou CNPJ e os dados públicos da loja (nome, endereço, telefone, horário, cidade, logotipo). Se configurada, a chave PIX é exibida ao comprador no pagamento do pedido.',

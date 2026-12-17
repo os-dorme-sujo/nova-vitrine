@@ -152,6 +152,7 @@ p.flag { margin-block: 1rem; color: var(--color-warning); background: var(--surf
 
 /* Entrada. A arte se estende até o fundo dos controles, sem moldura. */
 main:has(> .login-view) { padding: 0; max-width: none; }
+body:has(.login-view) .site-footer { display: none; }
 body:has(.login-view) .site-header {
     position: absolute; inset: env(safe-area-inset-top) 0 auto auto;
     padding: 0; background: none; border: 0;
@@ -223,8 +224,6 @@ body.has-update:has(.login-view) #toasts { bottom: calc(.5rem + env(safe-area-in
     font-weight: 650;
     border-radius: .625rem;
 }
-.login-actions .btn-apple svg { width: 1.4rem; height: 1.4rem; }
-.btn-apple:enabled svg { color: #000; }
 .btn-email:enabled { background: var(--bg-surface-hover); border-color: var(--accent-muted); }
 .btn-email:enabled:hover { background: var(--line); border-color: var(--line-control); }
 .login-actions .btn[aria-busy=true] { cursor: progress; border-color: var(--primary-soft); color: var(--text-strong); }
@@ -286,8 +285,8 @@ body.has-update:has(.login-view) #toasts { bottom: calc(.5rem + env(safe-area-in
     }
     .login-actions {
         align-self: center;
-        /* A marca e os links reservam a mesma altura em torno dos três botões. */
-        grid-template-rows: 1fr repeat(3, auto) 1fr;
+        /* A marca e os links reservam a mesma altura em torno dos botões. */
+        grid-template-rows: 1fr repeat(2, auto) 1fr;
         padding-block: 1.5rem;
     }
     .login-links a { color: var(--text-strong); }

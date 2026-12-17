@@ -59,9 +59,15 @@ O ajuste já existente em `css/styles.css` foi preservado. A versão do worker p
 
 ### 4. Veredito Final (Pós-Correção)
 
-**REPROVADO para entrada em produção.** Não houve ligação a Supabase hospedado, migração de dados reais nem publicação das regras de encerramento. A verificação de Auth, políticas efetivas, limites, concorrência real, dispositivos com cache legado e implantação permanece em aberto. O resultado local não certifica ausência de vulnerabilidades.
+**REPROVADO para entrada em produção.** A ligação ao Supabase hospedado foi verificada. Permanecem pendentes a homologação dos fluxos reais de Auth, a validação entre contas, a concorrência, a transferência dos dados, o teste de dispositivos com cache legado, o deploy e o encerramento do acesso antigo.
 
-A suíte local executou nove testes, incluindo os subtestes de autorização. O navegador percorreu o fluxo em 390 e 1366 px com respostas sintéticas da API, além do teste offline com worker real. O build foi executado com configuração isolada de teste. A verificação de sintaxe cobriu 41 arquivos JavaScript e o npm audit não apontou vulnerabilidades conhecidas na árvore instalada. Não há lint nem verificação estática de tipos configurados.
+Em 17/12/2026, as consultas de metadados ao banco hospedado confirmaram as 15 tabelas com RLS, 12 políticas e 5 funções públicas da aplicação com execução restrita aos clientes autenticados. O papel anônimo não tem acesso às tabelas da aplicação e o autenticado não pode escrever diretamente nelas. As definições de colunas, funções, índices, restrições e políticas foram comparadas com as da migração local. A Data API expõe apenas `public`.
+
+A segunda migração retirou dos clientes a permissão de executar diretamente `public.rls_auto_enable()`. O gatilho de DDL continuou ativo. O verificador de segurança do banco retornou zero erros e zero alertas. Os três itens informativos correspondem às tabelas internas `nv.developers`, `nv.dev_notes` e `nv.rate_limits`, com RLS sem políticas de acesso direto. Essa verificação não cobre o login nos provedores nem o envio de e-mails.
+
+A terceira migração removeu privilégios automáticos residuais dos papéis da API nas tabelas futuras, inclusive `TRUNCATE`. Em 17/12/2026, a consulta de privilégios padrão no projeto hospedado confirmou o resultado. As permissões das tabelas da aplicação permaneceram iguais. Uma consulta de cabeçalhos sem sessão ao endpoint de perfis retornou HTTP 401.
+
+A suíte local executou dez testes, incluindo as permissões de novos objetos. O navegador percorreu o fluxo em 390 e 1366 px com respostas sintéticas da API, além do teste offline com worker real. A verificação de OAuth cobriu visibilidade, identificação do provedor, PKCE e destino de retorno até a saída da aplicação. O build isolado passou. A geração de produção está bloqueada pelos dados públicos de identificação e contato pendentes. O npm audit não apontou vulnerabilidades conhecidas na árvore instalada. Não há lint nem verificação estática de tipos configurados.
 
 ### 5. Pendências Externas e Testes em Ambiente Real
 

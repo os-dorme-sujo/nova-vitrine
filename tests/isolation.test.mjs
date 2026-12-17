@@ -28,6 +28,24 @@ test('autorização e transações em PostgreSQL local', async (t) => {
     const advance = (status) => call('advance',{ id:order.id, storeId, status });
     const request = { requestId:crypto.randomUUID(), customer:{ name:'Cliente', phone:'11999999999', address:'Rua Teste 20', cep:'60000000' },
         couponCode:'DESC', expectedTotal:2700 };
+    await t.test('novos objetos exigem permissões explícitas', async () => {
+        await db.exec(`
+            begin;
+            create table public.test_private (id int);
+            create sequence public.test_sequence;
+            create function public.test_rpc() returns int language sql as $$ select 1 $$;
+        `);
+        for (const role of ['anon', 'authenticated', 'service_role']) {
+            const [access] = await rows(`
+                select has_table_privilege($1::name, 'public.test_private',
+                    'select,insert,update,delete,truncate,references,trigger,maintain') as table_access,
+                    has_sequence_privilege($1::name, 'public.test_sequence', 'usage,select,update') as seq_access,
+                    has_function_privilege($1::name, 'public.test_rpc()', 'execute') as rpc_access
+            `, [role]);
+            assert.deepEqual(access, { table_access: false, seq_access: false, rpc_access: false });
+        }
+        await db.exec('rollback');
+    });
     await t.test('contratos de privilégios e cadastro verificado', async () => {
         for (const uid of [a,b,client,operator,dev,pending]) await rows('insert into auth.users(id) values($1)',[uid]);
         await rows('insert into auth.sessions(id,user_id) select id,id from auth.users');

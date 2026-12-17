@@ -1,5 +1,6 @@
 private-data/
 .env*
+.mcp.json
 *.backup
 *.dump
 *.log

@@ -28,7 +28,7 @@ def test_layout(browser, width):
     page.set_default_timeout(6000)
     errors = []
     calls = []
-    mode = {'role': 'customer'}
+    mode = {'role': 'customer', 'providers': {}}
     page.on('pageerror', lambda error: errors.append(str(error)))
 
     def respond(route):
@@ -46,7 +46,13 @@ def test_layout(browser, width):
         store_filter = query.get('store_id', query.get('id', ['']))[0]
         target = other if store_filter == 'eq.' + other['id'] else shop
         data = []
-        if endpoint == 'token':
+        if endpoint == 'settings':
+            if mode['providers'] is None:
+                return route.fulfill(status=503, json={})
+            data = dict(external=mode['providers'])
+        elif endpoint == 'authorize':
+            return route.fulfill(status=200, content_type='text/plain', body='OAuth de teste')
+        elif endpoint == 'token':
             token = '.'.join([encoded({'alg':'HS256'}), encoded({'sub':uid,'exp':int(time.time())+3600}), 'c2ln'])
             data = dict(user=user, token_type='bearer', access_token=token, refresh_token=str(uuid.uuid4()), expires_in=3600)
         elif endpoint == 'user':
@@ -117,7 +123,19 @@ def test_layout(browser, width):
 
     try:
         visit('admin', '#continue-email')
-        visit('/cadastro', '#access')
+        assert not page.locator('#site-footer').is_visible()
+        for providers in [None, {}, {'google': True}]:
+            mode['providers'] = providers
+            visit('/cadastro', '#access')
+            visit('/login', '#continue-email')
+            expect(page.locator('#google')).to_be_visible(visible=bool((providers or {}).get('google')))
+            assert page.locator('.login-actions button').count() == 2
+        page.locator('#google').click()
+        page.wait_for_url('https://abcdefghijklmnopqrst.supabase.co/auth/v1/authorize?*')
+        query = parse_qs(urlparse(page.url).query)
+        assert query['provider'] == ['google']
+        assert query['redirect_to'] == [base + '?flow=oauth']
+        assert query['code_challenge_method'][0].lower() == 's256' and query['code_challenge'][0]
         visit('/login', '#continue-email')
         enter()
         page.locator('a.store').first.wait_for()
@@ -179,6 +197,7 @@ with sync_playwright() as playwright:
     try:
         # O worker real só é testado na tela de entrada, sem sessão.
         ctx = browser.new_context()
+        ctx.route('https://abcdefghijklmnopqrst.supabase.co/**', lambda route: route.abort())
         page = ctx.new_page()
         page.goto(base + '#/login')
         page.wait_for_load_state('networkidle')

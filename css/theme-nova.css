@@ -167,8 +167,8 @@ code { background: var(--bg-surface-hover); padding: .1em .4em; border-radius: v
 .linkbtn, .btn-ghost { color: var(--primary-soft); padding-inline: .35rem; }
 .icon-btn, .fav-btn { padding: 0; min-width: var(--target); flex: none; }
 .icon-btn { font-size: 1.7rem; line-height: 1; }
-.btn-apple, .btn-google { background: var(--on-primary); color: #10171D; }
-.btn-google svg, .btn-apple svg, .btn-email svg { width: 1.25rem; height: 1.25rem; flex: none; }
+.btn-google { background: var(--on-primary); color: #10171D; }
+.btn-google svg, .btn-email svg { width: 1.25rem; height: 1.25rem; flex: none; }
 :where(.btn, .chip, .nav-link, .fav-btn, .btn-outline, .btn-ghost, [role=tab]):is([aria-pressed=true], [aria-selected=true], [aria-expanded=true]),
 .nav-link[aria-current=page] {
     background: var(--selected);
@@ -190,7 +190,7 @@ code { background: var(--bg-surface-hover); padding: .1em .4em; border-radius: v
         background: var(--bg-surface-hover);
     }
     .linkbtn:hover { color: var(--text-strong); text-decoration: underline; }
-    :is(.btn-apple, .btn-google):enabled:hover { background: #E3ECFF; }
+    .btn-google:enabled:hover { background: #E3ECFF; }
 }
 .btn-primary:not(:disabled, [aria-disabled=true]):active { background: var(--action-active); }
 
