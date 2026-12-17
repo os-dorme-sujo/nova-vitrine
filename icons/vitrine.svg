@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" fill="none">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#fffdf7"/><stop offset=".55" stop-color="#e0e5e4"/><stop offset="1" stop-color="#96a8b2"/>
+    </linearGradient>
+    <linearGradient id="fold"><stop stop-color="#4a5c6a"/><stop offset=".45" stop-color="#8e9da6"/><stop offset="1" stop-color="#c5cfd2"/></linearGradient>
+    <linearGradient id="ink" x1=".08" y1="0" x2=".95" y2=".95">
+      <stop stop-color="#6599ff"/><stop offset=".27" stop-color="#416ff1"/><stop offset=".66" stop-color="#2f5bdb"/><stop offset="1" stop-color="#143aaf"/>
+    </linearGradient>
+    <linearGradient id="blueSide"><stop stop-color="#2b54ce"/><stop offset=".52" stop-color="#14379f"/><stop offset="1" stop-color="#0e2e8c"/></linearGradient>
+    <linearGradient id="cord"><stop stop-color="#192936"/><stop offset=".5" stop-color="#607584"/><stop offset="1" stop-color="#152635"/></linearGradient>
+    <linearGradient id="blueCord"><stop stop-color="#2345b0"/><stop offset=".55" stop-color="#719eff"/><stop offset="1" stop-color="#15369c"/></linearGradient>
+    <linearGradient id="shadow" x1="0" y1=".5" x2="1" y2="0">
+      <stop stop-color="#071721" stop-opacity=".76"/><stop offset="1" stop-color="#122941" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="pool"><stop stop-color="#41668b" stop-opacity=".42"/><stop offset="1" stop-color="#11212d" stop-opacity="0"/></radialGradient>
+    <radialGradient id="contact"><stop stop-color="#01090c"/><stop offset="1" stop-color="#01090c" stop-opacity="0"/></radialGradient>
+    <filter id="blur" x="-30%" y="-50%" width="160%" height="220%"><feGaussianBlur stdDeviation="8"/></filter>
+    <filter id="paperGrain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <clipPath id="faces"><path d="m83 123 190-30 74 28 8 212-197 38-85-38zM249 195l198-40 71 33 14 193-81 39-213-36z"/></clipPath>
+  </defs>
+  <ellipse cx="287" cy="246" rx="315" ry="218" fill="url(#pool)"/>
+  <ellipse cx="218" cy="346" rx="213" ry="43" fill="url(#contact)" transform="rotate(-4 218 346)"/>
+  <path d="m77 330 186-26 93 33-200 40z" fill="#010a10" filter="url(#blur)"/>
+  <!-- Sacola de papel claro, dobra lateral e alças traseiras. -->
+  <path d="M127 133C122 19 213 7 221 117" stroke="#162635" stroke-width="8"/>
+  <path d="M127 133C122 19 213 7 221 117" stroke="url(#cord)" stroke-width="5"/>
+  <path d="m83 123 190-30 32 17 42 11-193 34z" fill="#526572"/>
+  <path d="m83 123 190-30 4 7-178 28z" fill="#899ba4"/>
+  <path d="m83 123 32 18 39 14 4 216-85-38z" fill="url(#fold)"/>
+  <path d="m115 141 43 230-42-53z" fill="#536879" opacity=".58"/>
+  <path d="m73 333 43-15 42 53z" fill="#6b808f"/>
+  <path d="m154 155 193-34 8 212-197 38z" fill="url(#paper)"/>
+  <path d="m154 155 193-34" stroke="#fff" stroke-width="2"/>
+  <path d="m154 155 4 216" stroke="#d1dcdf" stroke-width="1.5"/>
+  <path d="M200 167C184 32 290 13 296 150" stroke="#0e1721" stroke-width="9" stroke-linecap="round"/>
+  <path d="M199 166C183 32 289 13 295 149" stroke="url(#cord)" stroke-width="5" stroke-linecap="round"/>
+  <path d="M182 151l17 145 45 58 111-21-8-212z" fill="url(#shadow)" opacity=".64"/>
+  <path d="M284 189c-2-102 78-113 89-16" stroke="#173681" stroke-width="8"/>
+  <path d="M284 189c-2-102 78-113 89-16" stroke="url(#blueCord)" stroke-width="4"/>
+  <ellipse cx="385" cy="393" rx="209" ry="46" fill="url(#contact)" transform="rotate(4 385 393)"/>
+  <path d="m230 383 80-38 225 36-81 44z" fill="#01090d" filter="url(#blur)"/>
+  <!-- A face azul repete a geometria do símbolo da NOVA Vitrine. -->
+  <path d="m249 195 198-40 38 21 33 12-78 39z" fill="#0a286e"/>
+  <path d="m249 195 198-40 10 6-188 38z" fill="#456fe6"/>
+  <path d="m440 227 38-24 40-15 14 193-81 39z" fill="url(#blueSide)"/>
+  <path d="m478 203 54 178-45-15z" fill="#294ec1"/>
+  <path d="m451 420 36-54 45 15z" fill="#0e2b85"/>
+  <path d="m249 195 191 32 11 193-213-36z" fill="url(#ink)"/>
+  <path d="m249 195 191 32 11 193" stroke="#84abff" stroke-width="1.5" stroke-opacity=".7"/>
+  <path d="M295 225C298 95 388 107 395 242" stroke="#102975" stroke-width="9" stroke-linecap="round"/>
+  <path d="M295 224C298 94 388 106 395 241" stroke="url(#blueCord)" stroke-width="6" stroke-linecap="round"/>
+  <path d="m311 272 28 17v42l-29 11z" fill="#b1cbff"/>
+  <path d="m380 284-29 7v42l30 21z" fill="#f4f7fa"/>
+  <g clip-path="url(#faces)" opacity=".095"><path filter="url(#paperGrain)" fill="#fff" d="M70 90h470v340H70z"/></g>
+</svg>

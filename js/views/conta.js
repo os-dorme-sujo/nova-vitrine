@@ -57,6 +57,7 @@ export function contaView(ctx) {
   const providers = user.providerData.map((p) => p.providerId);
   const hasPassword = providers.includes('password');
   const hasGoogle = providers.includes('google.com');
+  const hasApple = providers.includes('apple.com');
   let orders = [];
 
   root.innerHTML = `
@@ -142,14 +143,14 @@ export function contaView(ctx) {
   };
 
   const drawSec = () => {
-    const methods = [hasPassword && 'E-mail e senha', hasGoogle && 'Google'].filter(Boolean).join(' e ') || 'Conta NOVA Vitrine';
+    const methods = [hasPassword && 'E-mail e senha', hasGoogle && 'Google', hasApple && 'Apple'].filter(Boolean).join(' e ') || 'Conta NOVA Vitrine';
     $('#c-sec').innerHTML = `
       ${sectionHead('shield', 't-sec', 'Segurança')}
       ${row('user', 'E-mail de acesso', esc(user.email ?? ''))}
       ${row('shield', 'Método de login', esc(methods))}
       ${hasPassword
         ? row('shield', 'Senha', '••••••••', '<button type="button" class="linkbtn" data-reset>Redefinir por e-mail</button>')
-        : row('shield', 'Senha', 'Gerenciada pela sua conta Google')}
+        : row('shield', 'Senha', hasApple ? 'Gerenciada pelo provedor de acesso' : 'Gerenciada pela sua conta Google')}
       <button type="button" class="btn btn-secondary btn-block conta-logout" data-logout>${icon('logout')}<span>Sair desta conta</span></button>`;
   };
 

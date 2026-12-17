@@ -78,7 +78,7 @@ export function mountReviews(el, ctx, store, product) {
             <label class="rate-opt"><input type="radio" name="rating" value="${i}"${mine?.rating === i ? ' checked' : ''}><span>${i} ${icon('star')}</span></label>`).join('')}
           </div>
         </fieldset>
-        <label class="field" for="rev-comment"><span>Comentário (opcional)</span><textarea id="rev-comment" name="comment" rows="3" maxlength="1000">${esc(mine?.comment ?? '')}</textarea></label>
+        <label class="field"><span>Comentário (opcional)</span><textarea id="${ctx.preview ? 'preview-' : ''}rev-comment" name="comment" rows="3" maxlength="1000">${esc(mine?.comment ?? '')}</textarea></label>
         <div class="actions">
           ${mine ? '<button type="button" class="btn btn-secondary" data-del-review>Excluir avaliação</button>' : ''}
           <button class="btn btn-primary" type="submit">${mine ? 'Atualizar avaliação' : 'Publicar avaliação'}</button>
@@ -135,8 +135,8 @@ export function mountQuestions(el, ctx, store, product) {
     <h2>Perguntas e respostas</h2>
     <form class="panel qa-form" novalidate>
       ${errorBox}
-      <label class="field" for="qa-text"><span>Tire uma dúvida diretamente com a loja</span>
-        <textarea id="qa-text" name="text" rows="2" maxlength="300" required minlength="5"></textarea>
+      <label class="field"><span>Tire uma dúvida diretamente com a loja</span>
+        <textarea id="${ctx.preview ? 'preview-' : ''}qa-text" name="text" rows="2" maxlength="300" required minlength="5"></textarea>
       </label>
       <button class="btn btn-secondary" type="submit">Enviar pergunta</button>
     </form>

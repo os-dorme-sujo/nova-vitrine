@@ -13,6 +13,7 @@ import { renderOrderSuccess } from '../pix.js';
 import { timelineHtml } from '../timeline.js';
 import { buyAgain } from '../rebuy.js';
 import { mountRecent } from '../recentbar.js';
+import { pulse } from '../interactions.js';
 
 const STYLE_LABEL = { Masculina: 'Moda masculina', Feminina: 'Moda feminina', Ambos: 'Moda masculina e feminina' };
 const placeholder = `<div class="ph">${markSvg('mark')}</div>`;
@@ -51,7 +52,7 @@ export function storesView(ctx) {
       (style === 'Todas' || s.style === style || s.style === 'Ambos') && (!t || s.name.toLowerCase().includes(t)));
     listEl.innerHTML = items.length
       ? items.map((s) => `
-        <a class="card store" href="#/loja/${esc(s.id)}">
+        <a class="card store" href="#/loja/${esc(s.id)}" aria-haspopup="dialog">
           ${safeImg(s.logo)
             ? `<img class="store-logo" src="${esc(safeImg(s.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer">`
             : `<span class="monogram" aria-hidden="true">${esc(s.name.charAt(0).toUpperCase())}</span>`}
@@ -89,10 +90,10 @@ export function productCard(storeId, p, opts = {}) {
   return `
     <article class="card product">
       ${favButton(storeId, p.id)}
-      <a class="card-media" href="${href}" aria-label="${esc(p.name)}">${media(safeImg(p.thumb || p.images?.[0]), p.name)}${promo ? `<span class="badge">-${discountPct(p)}%</span>` : ''}</a>
+      <a class="card-media" href="${href}" aria-haspopup="dialog" aria-label="${esc(p.name)}">${media(safeImg(p.thumb || p.images?.[0]), p.name)}${promo ? `<span class="badge">-${discountPct(p)}%</span>` : ''}</a>
       <div class="card-body">
         <p class="muted small">${esc(p.category)}${opts.storeName ? ` · ${esc(opts.storeName)}` : ''}</p>
-        <h3><a href="${href}">${esc(p.name)}</a></h3>
+        <h3><a href="${href}" aria-haspopup="dialog">${esc(p.name)}</a></h3>
         <p class="price">${brl(eff)}${promo ? `<s>${brl(p.price)}</s>` : ''}</p>
         ${inStock
           ? `<button class="btn btn-primary btn-block" type="button" data-kind="product" data-store="${esc(storeId)}" data-add="${esc(p.id)}">Adicionar ao carrinho</button>`
@@ -107,10 +108,10 @@ export function comboCard(storeId, c, parts) {
   const href = `#/combo/${esc(storeId)}/${esc(c.id)}`;
   return `
     <article class="card combo">
-      <a class="card-media" href="${href}" aria-label="${esc(c.name)}">${media(safeImg(c.image), c.name)}${save > 0 ? `<span class="badge">Economize ${brl(save)}</span>` : ''}</a>
+      <a class="card-media" href="${href}" aria-haspopup="dialog" aria-label="${esc(c.name)}">${media(safeImg(c.image), c.name)}${save > 0 ? `<span class="badge">Economize ${brl(save)}</span>` : ''}</a>
       <div class="card-body">
         <p class="muted small">Super Combo · ${parts.length} peças</p>
-        <h3><a href="${href}">${esc(c.name)}</a></h3>
+        <h3><a href="${href}" aria-haspopup="dialog">${esc(c.name)}</a></h3>
         <p class="price">${brl(c.price)}${save > 0 ? `<s>${brl(sum)}</s>` : ''}</p>
         <button class="btn btn-primary btn-block" type="button" data-kind="combo" data-add="${esc(c.id)}">Adicionar combo</button>
       </div>
@@ -366,6 +367,11 @@ export function cartView(ctx) {
         const cur = cart.lines().find((l) => lineKey(l) === q.dataset.qty);
         if (cur) cart.setQty(q.dataset.qty, cur.qty + Number(q.dataset.delta));
         draw();
+        // O total e os controles são redesenhados juntos. Mantém o foco na mesma ação.
+        const next = [...root.querySelectorAll('[data-qty]')].find((button) =>
+          button.dataset.qty === q.dataset.qty && button.dataset.delta === q.dataset.delta);
+        next?.focus({ preventScroll: true });
+        pulse(next);
         return;
       }
       const r = e.target.closest('[data-remove]');
@@ -437,7 +443,10 @@ export async function checkoutView(ctx) {
           <label class="field" for="o-phone"><span>Telefone</span><input id="o-phone" name="phone" type="tel" required value="${esc(p.phone ?? '')}"></label>
           <label class="field" for="o-address"><span>Endereço</span><input id="o-address" name="address" required maxlength="200" value="${esc(p.address ?? '')}"></label>
           <label class="field" for="o-cep"><span>CEP (para estimar o prazo)</span><input id="o-cep" name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000" value="${esc(fmtCep(p.cep ?? ''))}"></label>
-          <label class="field" for="o-note"><span>Observação (opcional)</span><textarea id="o-note" name="note" rows="2" maxlength="300"></textarea></label>
+          <details class="disclosure">
+            <summary>Adicionar observação <span class="disclosure-icon" aria-hidden="true"></span></summary>
+            <label class="field" for="o-note"><span class="sr-only">Observação (opcional)</span><textarea id="o-note" name="note" rows="2" maxlength="300"></textarea></label>
+          </details>
           <p class="muted small">O pagamento é combinado diretamente com a loja após a confirmação do pedido.</p>
           <button class="btn btn-primary btn-block" type="submit" ${blocked || flags.get('maintenance') ? 'disabled' : ''}>Confirmar pedido</button>
           ${blocked ? '<p class="flag">Alguns itens ficaram indisponíveis. Ajuste o carrinho para continuar.</p>' : ''}

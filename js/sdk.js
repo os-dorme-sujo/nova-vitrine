@@ -6,7 +6,7 @@ export { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebas
 export {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   signOut, updateProfile, deleteUser,
-  GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail,
+  GoogleAuthProvider, OAuthProvider, signInWithPopup, sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 export {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,

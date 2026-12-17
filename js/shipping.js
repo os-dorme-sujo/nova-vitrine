@@ -62,10 +62,11 @@ export async function mountShipping(el, ctx, storeId) {
   if (!ctx.isCurrent()) return;
   let saved = '';
   try { saved = cleanCep(sessionStorage.getItem('nv:cep') || session.profile?.cep); } catch { saved = cleanCep(session.profile?.cep); }
+  const cepId = (ctx.preview ? 'preview-' : '') + 'ship-cep-' + esc(storeId);
   el.innerHTML = `
     <form class="ship-form" novalidate>
-      <label class="field" for="ship-cep-${esc(storeId)}"><span>CEP de entrega</span>
-        <input id="ship-cep-${esc(storeId)}" name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000" value="${esc(fmtCep(saved))}">
+      <label class="field" for="${cepId}"><span>CEP de entrega</span>
+        <input id="${cepId}" name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000" value="${esc(fmtCep(saved))}">
       </label>
       <button class="btn btn-secondary" type="submit">Calcular</button>
     </form>

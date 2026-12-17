@@ -65,7 +65,7 @@ export async function render() {
     onCleanup: (fn) => (my === token ? cleanups.push(fn) : fn()),
   };
   root.classList.remove('no-anim');
-  root.innerHTML = '<p class="loading">Carregando...</p>';
+  root.innerHTML = '<p class="loading" role="status">Carregando...</p>';
   try {
     await r.view(ctx);
   } catch (e) {

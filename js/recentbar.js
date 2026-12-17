@@ -22,7 +22,7 @@ export async function mountRecent(el, ctx, exclude = '') {
   el.innerHTML = `
     <div class="recent-head"><h2>Vistos recentemente</h2><button type="button" class="linkbtn" data-clear-recent>Limpar histórico</button></div>
     <div class="hscroll">${items.map((p) => `
-      <a class="recent-card" href="#/produto/${esc(p.storeId)}/${esc(p.id)}">
+      <a class="recent-card" aria-haspopup="dialog" href="#/produto/${esc(p.storeId)}/${esc(p.id)}">
         <div class="recent-media">${thumb(safeImg(p.thumb || p.images?.[0]), p.name)}</div>
         <span class="recent-name">${esc(p.name)}</span>
         <span class="price small">${brl(effPrice(p))}</span>

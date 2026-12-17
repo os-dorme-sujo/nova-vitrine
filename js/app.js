@@ -1,13 +1,17 @@
 import { firebaseConfig } from './firebase-config.js';
 import { markSvg, esc, icon } from './util.js';
-import { installMode, promptInstall, registerServiceWorker } from './pwa.js';
+import { initConnectionStatus, installMode, promptInstall, registerServiceWorker } from './pwa.js';
 import { installTelemetry } from './telemetry.js';
 import { renderFooter } from './legal.js';
+import { installInteractions } from './interactions.js';
+import { installCardPreviews } from './card-preview.js';
 
 const header = document.getElementById('header');
 const main = document.getElementById('main');
 
 installTelemetry();
+installInteractions(header);
+initConnectionStatus();
 registerServiceWorker();
 renderFooter();
 
@@ -15,7 +19,15 @@ if (firebaseConfig.apiKey.startsWith('COLE_')) {
   header.innerHTML = `<div class="bar"><span class="brand">${markSvg()}<span>NOVA VITRINE</span></span></div>`;
   main.innerHTML = `<section class="page empty"><h1>Configure o Firebase</h1><p>Edite <code>js/firebase-config.js</code> com os dados do seu projeto e recarregue a página.</p></section>`;
 } else {
-  boot();
+  boot().catch((error) => {
+    console.error('Falha ao iniciar a aplicação', error);
+    main.innerHTML = `<section class="page startup">
+      <h1>Não foi possível carregar</h1>
+      <p class="muted">Verifique sua conexão e tente novamente.</p>
+      <button class="btn btn-primary" type="button">Tentar novamente</button>
+    </section>`;
+    main.querySelector('button').addEventListener('click', () => window.location.reload());
+  });
 }
 
 async function boot() {
@@ -26,6 +38,7 @@ async function boot() {
   ]);
   const { session, onSession, cart, startSession } = state;
   const { route, render } = router;
+  const closePreviews = installCardPreviews(catalog, session);
 
   route('login', authViews.loginView, 'guest');
   route('cadastro', authViews.signupView, 'guest');
@@ -68,7 +81,7 @@ async function boot() {
       `<a class="nav-link" href="${href}"${cur} aria-label="${esc(aria)}">${icon(ico)}<span class="nav-text">${label}</span>${extra}</a>`;
     const action = (attr, ico, label, extraClass = '') =>
       `<button type="button" class="nav-link${extraClass}" ${attr} aria-label="${label}">${icon(ico)}<span class="nav-text">${label}</span></button>`;
-    const brand = `<a class="brand" href="#/">${markSvg()}<span>NOVA VITRINE</span></a>`;
+    const brand = `<a class="brand" href="#/" aria-label="NOVA Vitrine">${markSvg()}<span>NOVA VITRINE</span></a>`;
     const shops = current('', 'loja', 'produto', 'combo');
     const acct = link('#/conta', 'user', 'Conta', current('conta'));
     let nav = '';
@@ -86,9 +99,9 @@ async function boot() {
     const active = document.activeElement;
     const typing = active?.id === 'hs-q' ? active.value : null;
     const search = session.user
-      ? `<form class="header-search" role="search"><label class="sr-only" for="hs-q">Buscar produtos</label><input id="hs-q" name="q" type="search" maxlength="80" autocomplete="off" placeholder="Buscar produtos em todas as lojas" value="${esc(typing ?? searchQ())}"><button class="btn btn-primary btn-small" type="submit" aria-label="Buscar">${icon('search')}</button></form>`
+      ? `<form class="header-search" role="search"><label class="sr-only" for="hs-q">Buscar produtos em todas as lojas</label><input id="hs-q" name="q" type="search" maxlength="80" autocomplete="off" placeholder="Buscar produtos" value="${esc(typing ?? searchQ())}"><button class="btn btn-primary btn-small" type="submit" aria-label="Buscar">${icon('search')}</button></form>`
       : '';
-    header.innerHTML = `<div class="bar">${brand}<nav aria-label="Principal">${nav}</nav></div>${search}`;
+    header.innerHTML = `<div class="bar">${brand}${search}<nav aria-label="Principal">${nav}</nav></div>`;
     if (typing !== null) {
       const input = header.querySelector('#hs-q');
       input.focus();
@@ -111,6 +124,7 @@ async function boot() {
   window.addEventListener('pwa:changed', renderHeader);
   window.addEventListener('hashchange', renderHeader);
   onSession(() => {
+    closePreviews();
     renderHeader();
     if (session.user) {
       flagsMod.flags.start();

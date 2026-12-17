@@ -1,29 +1,40 @@
 import { auth, db } from '../firebase.js';
 import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, deleteUser,
-  writeBatch, doc, getDoc, setDoc, serverTimestamp, signOut, GoogleAuthProvider, signInWithPopup,
+  writeBatch, doc, getDoc, setDoc, serverTimestamp, signOut, GoogleAuthProvider, OAuthProvider, signInWithPopup,
 } from '../sdk.js';
 import { session, refreshSession } from '../state.js';
-import { bindForm, UserError, field, digits, isCPF, isCNPJ, markSvg, toast, friendly } from '../util.js';
+import { bindForm, UserError, field, digits, isCPF, isCNPJ, markSvg, openModal, toast, friendly } from '../util.js';
 import { cpfNoticeHtml } from '../legal.js';
 import { consentFieldsHtml, bindConsent, readConsent, askConsent } from '../consent.js';
 
 const shell = (inner) => `
   <section class="auth">
-    <a class="auth-brand" href="#/">${markSvg('mark')}<span>NOVA VITRINE</span></a>
     <div class="auth-card">${inner}</div>
   </section>`;
 
 const errorBox = '<p class="form-error" role="alert" tabindex="-1" hidden></p>';
 
 const GOOGLE_G = '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
-const googleBlock = `  <div class="divider"><span>ou</span></div>  <button type="button" class="btn btn-google btn-block" id="google">${GOOGLE_G}<span>Continuar com o Google</span></button>`;
+const APPLE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.06 12.54c.03 3.33 2.92 4.44 2.95 4.45-.03.08-.46 1.59-1.52 3.16-.92 1.36-1.88 2.72-3.38 2.75-1.48.03-1.96-.88-3.65-.88s-2.22.85-3.62.91c-1.45.05-2.56-1.47-3.49-2.82C2.45 17.35 1 12.31 2.95 8.91a5.42 5.42 0 0 1 4.6-2.79c1.44-.03 2.8.96 3.66.96.86 0 2.47-1.19 4.17-1.02.71.03 2.7.29 3.98 2.17-.1.07-2.33 1.37-2.3 4.31ZM14.54 4.28c.77-.94 1.3-2.24 1.16-3.54-1.11.05-2.46.74-3.25 1.67-.71.83-1.34 2.15-1.17 3.42 1.24.1 2.49-.63 3.26-1.55Z"/></svg>';
+const MAIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3.5 6 8.5 7 8.5-7"/></svg>';
+const googleButton = `<button type="button" class="btn btn-google btn-block" id="google" data-provider="google.com">${GOOGLE_G}<span>Continuar com o Google</span></button>`;
 
-async function signInWithGoogle() {
+function loginProvider(id) {
+  if (id === 'apple.com') {
+    const provider = new OAuthProvider('apple.com');
+    provider.addScope('email');
+    provider.addScope('name');
+    return provider;
+  }
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return provider;
+}
+
+async function signInWithProvider(provider) {
   session.busy = true;
   try {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
     const { user } = await signInWithPopup(auth, provider);
     try {
       const ref = doc(db, 'users', user.uid);
@@ -50,42 +61,76 @@ async function signInWithGoogle() {
   await refreshSession();
 }
 
-function bindGoogle(root) {
-  const btn = root.querySelector('#google');
-  if (!btn) return;
-  btn.addEventListener('click', async () => {
-    btn.disabled = true;
+function bindProviders(root) {
+  const controls = root.querySelectorAll('[data-provider], #continue-email');
+  root.querySelectorAll('[data-provider]').forEach((btn) => btn.addEventListener('click', async () => {
+    const label = btn.querySelector('span');
+    const originalLabel = label.textContent;
+    controls.forEach((control) => { control.disabled = true; });
+    btn.setAttribute('aria-busy', 'true');
+    label.textContent = 'Conectando...';
     try {
-      await signInWithGoogle();
+      await signInWithProvider(loginProvider(btn.dataset.provider));
     } catch (ex) {
-      if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(ex?.code)) toast(friendly(ex), 'error');
+      if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(ex?.code)) return;
+      const apple = btn.dataset.provider === 'apple.com';
+      if (apple && ['auth/operation-not-allowed', 'auth/configuration-not-found', 'auth/invalid-credential'].includes(ex?.code)) {
+        toast('O acesso com a Apple está indisponível. Tente o Google ou o e-mail.', 'error');
+      } else if (apple && ex?.code === 'auth/popup-blocked') {
+        toast('Permita a abertura da janela da Apple e tente novamente.', 'error');
+      } else {
+        toast(friendly(ex), 'error');
+      }
     } finally {
-      btn.disabled = false;
+      label.textContent = originalLabel;
+      btn.removeAttribute('aria-busy');
+      controls.forEach((control) => { control.disabled = false; });
     }
-  });
+  }));
 }
 
-export function loginView({ root }) {
-  root.innerHTML = shell(`
-    <h1>Entrar</h1>
+function openEmailLogin() {
+  const dialog = openModal('Continuar com e-mail', `
     <form id="login">
       ${errorBox}
-      ${field('email', 'E-mail', 'type="email" autocomplete="email" required')}
+      ${field('email', 'E-mail', 'type="email" autocomplete="email" required autofocus')}
       ${field('password', 'Senha', 'type="password" autocomplete="current-password" required')}
       <button class="btn btn-primary btn-block" type="submit">Entrar</button>
     </form>
-    ${googleBlock}
-    <p class="switch">Não tem uma conta? <a href="#/cadastro"><strong>Criar conta</strong></a></p>
-    <div class="divider"><span>Vende moda?</span></div>
-    <a class="btn btn-secondary btn-block" href="#/lojista">Seja um lojista</a>`);
-
-  bindForm(root.querySelector('#login'), async (fd) => {
+    <nav class="email-links" aria-label="Cadastro">
+      <a href="#/cadastro">Criar conta</a>
+      <a href="#/lojista">Seja um lojista</a>
+    </nav>`);
+  dialog.setAttribute('aria-label', 'Continuar com e-mail');
+  bindForm(dialog.querySelector('#login'), async (fd) => {
     const email = String(fd.get('email')).trim();
     const password = String(fd.get('password'));
     if (!email || !password) throw new UserError('Informe e-mail e senha.');
     await signInWithEmailAndPassword(auth, email, password);
   });
-  bindGoogle(root);
+  return dialog;
+}
+
+export function loginView({ root, onCleanup }) {
+  root.innerHTML = `
+    <section class="login-view" aria-label="Acesso à NOVA Vitrine">
+      <div class="login-actions">
+        <h1 class="login-brand">${markSvg()}<span>nova</span></h1>
+        <button type="button" class="btn btn-apple" id="apple" data-provider="apple.com">${APPLE}<span>Continuar com a Apple</span></button>
+        ${googleButton}
+        <button type="button" class="btn btn-email" id="continue-email" aria-haspopup="dialog">${MAIL}<span>Continuar com e-mail</span></button>
+        <nav class="login-links" aria-label="Documentos legais">
+          <a href="#/privacidade">Política de privacidade</a>
+          <a href="#/termos">Termos de uso</a>
+        </nav>
+      </div>
+    </section>`;
+  let emailDialog;
+  root.querySelector('#continue-email').addEventListener('click', () => {
+    emailDialog = openEmailLogin();
+  });
+  onCleanup(() => emailDialog?.close());
+  bindProviders(root);
 }
 
 async function registerAccount({ email, password, name, profile, store }) {
@@ -124,7 +169,8 @@ export function signupView({ root }) {
       ${consentFieldsHtml()}
       <button class="btn btn-primary btn-block" type="submit">Criar conta</button>
     </form>
-    ${googleBlock}
+    <div class="divider"><span>ou</span></div>
+    ${googleButton}
     <p class="switch">Já tem uma conta? <a href="#/login"><strong>Entrar</strong></a></p>`);
 
   bindConsent(root.querySelector('#signup'));
@@ -141,7 +187,7 @@ export function signupView({ root }) {
       profile: { role: 'customer', phone, address, ...consent },
     });
   });
-  bindGoogle(root);
+  bindProviders(root);
 }
 
 export function merchantSignupView({ root }) {

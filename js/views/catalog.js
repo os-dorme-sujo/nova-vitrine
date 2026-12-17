@@ -33,15 +33,16 @@ function bindAdd(page, find) {
 export async function storefrontView(ctx) {
   const { root, params: { storeId } } = ctx;
   const storeSnap = await getDoc(doc(db, 'stores', storeId));
+  if (!ctx.isCurrent()) return;
   if (!storeSnap.exists() || storeSnap.data().active === false) { root.innerHTML = notFoundHtml; return; }
   let store = { id: storeSnap.id, ...storeSnap.data() };
   const f = newFilters();
 
   root.innerHTML = `
     <section class="page">
-      <a class="back" href="#/">&larr; Lojas</a>
+      ${ctx.preview ? '' : '<a class="back" href="#/">&larr; Lojas</a>'}
       <div class="page-head" id="store-head"></div>
-      <div id="recent" class="section"></div>
+      ${ctx.preview ? '' : '<div id="recent" class="section"></div>'}
       <div id="combos" class="section"></div>
       ${filtersHtml(f)}
       <p id="count" class="muted small result-count" aria-live="polite"></p>
@@ -123,6 +124,7 @@ export async function itemView(ctx, kind) {
     getDoc(doc(db, 'stores', storeId)),
     getDoc(doc(db, 'stores', storeId, kind === 'combo' ? 'combos' : 'products', id)),
   ]);
+  if (!ctx.isCurrent()) return;
   if (!storeSnap.exists() || !itemSnap.exists() || itemSnap.data().active === false) { root.innerHTML = notFoundHtml; return; }
   const store = { id: storeSnap.id, ...storeSnap.data() };
   const item = { id: itemSnap.id, ...itemSnap.data() };
@@ -131,6 +133,7 @@ export async function itemView(ctx, kind) {
   let parts = [];
   if (kind === 'combo') {
     const snaps = await Promise.all((item.productIds ?? []).map((pid) => getDoc(doc(db, 'stores', storeId, 'products', pid))));
+    if (!ctx.isCurrent()) return;
     parts = snaps.filter((s) => s.exists() && s.data().active !== false).map((s) => ({ id: s.id, ...s.data() }));
   }
 
@@ -141,10 +144,11 @@ export async function itemView(ctx, kind) {
   const maxQty = Math.min(stock, 10);
   const url = itemUrl(kind, storeId, id);
   const shareText = `${item.name} por ${brl(eff)} na ${store.name}\n${url}`;
+  const prefix = ctx.preview ? 'preview-' : '';
 
   root.innerHTML = `
     <section class="page detail">
-      <a class="back" href="#/loja/${esc(storeId)}">&larr; ${esc(store.name)}</a>
+      ${ctx.preview ? '' : `<a class="back" href="#/loja/${esc(storeId)}">&larr; ${esc(store.name)}</a>`}
       <div class="detail-grid">
         <div class="gallery">
           <div class="gallery-main">${media(images[0], item.name)}</div>
@@ -158,40 +162,44 @@ export async function itemView(ctx, kind) {
           ${kind === 'combo' ? `<h2>Neste combo</h2><ul class="includes">${parts.map((p) => `<li><a href="#/produto/${esc(storeId)}/${esc(p.id)}">${esc(p.name)}</a></li>`).join('')}</ul>` : ''}
           ${stock > 0 ? `
             <div class="buy">
-              <label class="field" for="qty"><span>Qtd.</span><select id="qty">${Array.from({ length: maxQty }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></label>
-              <button class="btn btn-primary" type="button" id="add">Adicionar ao carrinho</button>
+              <label class="field"><span>Qtd.</span><select id="${prefix}qty">${Array.from({ length: maxQty }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></label>
+              <button class="btn btn-primary" type="button" id="${prefix}add">Adicionar ao carrinho</button>
               ${kind === 'product' ? favButton(storeId, id, true) : ''}
             </div>` : `<p><strong>Indisponível no momento.</strong></p>${kind === 'product' ? `<div class="buy">${favButton(storeId, id, true)}</div>` : ''}`}
-          <div class="share-row">
-            <span class="muted small">Compartilhar</span>
-            <a class="btn btn-secondary btn-small" href="${esc(whatsappUrl(shareText))}" target="_blank" rel="noopener noreferrer">${icon('share')}<span>WhatsApp</span></a>
-            <button class="btn btn-secondary btn-small" type="button" id="share-copy">${icon('copy')}<span>Copiar link</span></button>
-            ${navigator.share ? '<button class="btn btn-secondary btn-small" type="button" id="share-native">Mais opções</button>' : ''}
-          </div>
-          <div id="ship" class="ship-box"></div>
-          <a class="btn btn-secondary" href="#/loja/${esc(storeId)}">Continuar explorando a loja</a>
+          <details class="disclosure">
+            <summary>${icon('share')} Compartilhar <span class="disclosure-icon" aria-hidden="true"></span></summary>
+            <div class="share-row">
+              <a class="btn btn-secondary btn-small" href="${esc(whatsappUrl(shareText))}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+              <button class="btn btn-secondary btn-small" type="button" id="${prefix}share-copy">${icon('copy')}<span>Copiar link</span></button>
+              ${navigator.share ? `<button class="btn btn-secondary btn-small" type="button" id="${prefix}share-native">Mais opções</button>` : ''}
+            </div>
+          </details>
+          <div id="${prefix}ship" class="ship-box"></div>
+          ${ctx.fromStore
+            ? '<button type="button" class="btn btn-secondary" data-close>Continuar explorando a loja</button>'
+            : `<a class="btn btn-secondary" href="#/loja/${esc(storeId)}">Continuar explorando a loja</a>`}
         </div>
       </div>
-      ${kind === 'product' ? '<section class="social" id="reviews"></section><section class="social" id="qa"></section>' : ''}
-      <div id="recent" class="section"></div>
+      ${kind === 'product' ? `<section class="social" id="${prefix}reviews"></section><section class="social" id="${prefix}qa"></section>` : ''}
+      ${ctx.preview ? '' : '<div id="recent" class="section"></div>'}
     </section>`;
 
   const page = root.firstElementChild;
   page.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-img]');
     if (t) page.querySelector('.gallery-main').innerHTML = media(t.dataset.img, item.name);
-    if (e.target.closest('#add')) addToCart(store, kind, item, Number(page.querySelector('#qty').value));
-    if (e.target.closest('#share-copy')) toast((await copyText(url)) ? 'Link copiado.' : 'Não foi possível copiar o link.', 'info');
-    if (e.target.closest('#share-native')) {
+    if (e.target.closest('#' + prefix + 'add')) addToCart(store, kind, item, Number(page.querySelector('#' + prefix + 'qty').value));
+    if (e.target.closest('#' + prefix + 'share-copy')) toast((await copyText(url)) ? 'Link copiado.' : 'Não foi possível copiar o link.', 'info');
+    if (e.target.closest('#' + prefix + 'share-native')) {
       try { await navigator.share({ title: item.name, text: `${item.name} por ${brl(eff)}`, url }); } catch { /* o usuário fechou o menu de compartilhar */ }
     }
   });
 
-  mountShipping(page.querySelector('#ship'), ctx, storeId);
+  mountShipping(page.querySelector('.ship-box'), ctx, storeId);
   mountRecent(page.querySelector('#recent'), ctx, `${storeId}:${id}`);
   if (kind === 'product') {
-    mountReviews(page.querySelector('#reviews'), ctx, store, item);
-    mountQuestions(page.querySelector('#qa'), ctx, store, item);
+    mountReviews(page.querySelector('#' + prefix + 'reviews'), ctx, store, item);
+    mountQuestions(page.querySelector('#' + prefix + 'qa'), ctx, store, item);
   }
 }
 

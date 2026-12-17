@@ -49,6 +49,8 @@ export function applyFilters(items, f) {
 
 export const filtersHtml = (f) => `
   <section class="filters" aria-label="Filtros e ordenação">
+    <details class="disclosure">
+    <summary>Filtros e ordenação <span data-filter-count></span><span class="disclosure-icon" aria-hidden="true"></span></summary>
     <div class="filters-row">
       <label class="field"><span>Ordenar por</span>
         <select data-f="sort">${SORTS.map(([v, l]) => `<option value="${v}"${v === f.sort ? ' selected' : ''}>${l}</option>`).join('')}</select>
@@ -62,13 +64,21 @@ export const filtersHtml = (f) => `
       <label class="check filters-check"><input type="checkbox" data-f="inStock"${f.inStock ? ' checked' : ''}> Somente com estoque</label>
       <button type="button" class="linkbtn" data-f-clear>Limpar filtros</button>
     </div>
+    </details>
     <div class="chips" data-cats role="group" aria-label="Categorias"></div>
   </section>`;
 
 export function drawCats(root, f, cats) {
+  const count = [f.min != null, f.max != null, f.inStock, f.sort !== 'relevance'].filter(Boolean).length;
+  root.querySelector('[data-filter-count]').textContent = count ? `(${count})` : '';
   const el = root.querySelector('[data-cats]');
   if (!el) return;
   if (f.cat !== 'Todas' && !cats.includes(f.cat)) f.cat = 'Todas';
+  const categories = cats.length > 1 ? ['Todas', ...cats] : [];
+  if (el.children.length === categories.length && categories.every((c, i) => el.children[i].dataset.cat === c)) {
+    for (const chip of el.children) chip.setAttribute('aria-pressed', String(chip.dataset.cat === f.cat));
+    return;
+  }
   el.innerHTML = cats.length > 1
     ? ['Todas', ...cats].map((c) => `<button class="chip" type="button" data-cat="${esc(c)}" aria-pressed="${c === f.cat}">${esc(c)}</button>`).join('')
     : '';

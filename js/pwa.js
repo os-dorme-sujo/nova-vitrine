@@ -2,6 +2,25 @@ import { openModal } from './util.js';
 
 const notify = () => window.dispatchEvent(new Event('pwa:changed'));
 
+// O estado da rede é uma indicação do navegador, sem alterar a sessão ou o Firestore.
+export function initConnectionStatus() {
+  const status = document.getElementById('connection-status');
+  if (!status) return;
+  const offlineMessage = status.textContent;
+  let hideTimer;
+  const update = () => {
+    clearTimeout(hideTimer);
+    const online = navigator.onLine;
+    status.classList.toggle('online', online);
+    status.textContent = online ? 'Conexão restabelecida.' : offlineMessage;
+    status.hidden = false;
+    if (online) hideTimer = setTimeout(() => { status.hidden = true; }, 3000);
+  };
+  window.addEventListener('online', update);
+  window.addEventListener('offline', update);
+  if (!navigator.onLine) update();
+}
+
 /* ---------- Instalação ---------- */
 
 let deferredPrompt = null;
@@ -71,6 +90,7 @@ function showUpdateBanner(worker) {
   document.body.classList.add('has-update');
   el.querySelector('[data-update]').addEventListener('click', (e) => {
     e.currentTarget.disabled = true;
+    e.currentTarget.textContent = 'Atualizando...';
     updateRequested = true;
     worker.postMessage({ type: 'SKIP_WAITING' });
   }, { once: true });

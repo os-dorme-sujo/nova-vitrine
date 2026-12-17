@@ -2,6 +2,7 @@
 import { auth, db } from './firebase.js';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, serverTimestamp } from './sdk.js';
 import { esc, icon, toast, friendly } from './util.js';
+import { swapIcon } from './interactions.js';
 
 const keys = new Set();
 let items = [];
@@ -20,8 +21,10 @@ function syncButtons() {
   document.querySelectorAll('[data-fav]').forEach((b) => {
     const [storeId, id] = b.dataset.fav.split(':');
     const on = keys.has(wishKey(storeId, id));
+    if (b.getAttribute('aria-pressed') === String(on)) return;
     b.setAttribute('aria-pressed', String(on));
     b.setAttribute('aria-label', on ? 'Remover dos favoritos' : 'Adicionar aos favoritos');
+    swapIcon(b.querySelector('.icon'));
   });
 }
 

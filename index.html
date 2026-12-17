@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>NOVA Vitrine</title>
-  <meta name="description" content="Catálogo e estoque para lojas de moda">
-  <meta name="theme-color" content="#15191B">
+  <meta name="description" content="Explore vitrines de moda, acompanhe seus pedidos e gerencie o catálogo da sua loja.">
+  <meta name="theme-color" content="#06141B">
   <meta name="color-scheme" content="dark">
   <meta name="application-name" content="NOVA Vitrine">
   <meta name="mobile-web-app-capable" content="yes">
@@ -16,17 +16,24 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
-  <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/theme-nova.css">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/painel.css">
 </head>
 <body>
   <a class="skip" href="#main">Ir para o conteúdo</a>
   <header id="header" class="site-header"></header>
-  <main id="main" tabindex="-1"></main>
+  <div id="connection-status" class="connection-status" role="status" aria-live="polite" hidden>Sem conexão. Alguns recursos podem ficar indisponíveis.</div>
+  <main id="main" tabindex="-1">
+    <div class="splash" role="status">
+      <img src="icons/icon.svg" alt="" width="88" height="88">
+      <p class="loading">Carregando NOVA Vitrine...</p>
+    </div>
+    <noscript><p class="notice">Ative o JavaScript para usar a NOVA Vitrine.</p></noscript>
+  </main>
   <footer id="site-footer" class="site-footer"><small>NOVA Vitrine · Catálogo e estoque para lojas de moda</small></footer>
   <div id="toasts" aria-live="polite"></div>
   <div id="update-banner" class="update-banner" role="status" aria-live="polite" hidden></div>
-  <noscript><p class="notice">Ative o JavaScript para usar a NOVA Vitrine.</p></noscript>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

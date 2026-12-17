@@ -488,7 +488,7 @@ function tabPedidos(panel, ctx) {
     const shown = orders.filter((o) => filter === 'todos' || o.status === filter);
     panel.querySelector('#orders').innerHTML = shown.length ? shown.map((o) => `
       <details class="order" data-id="${esc(o.id)}" ${open.has(o.id) ? 'open' : ''}>
-        <summary><strong>#${esc(o.id.slice(0, 8).toUpperCase())}</strong><span>${esc(o.customer?.name)}</span><span>${brl(o.total)}</span>${statusBadge(o.status)}<span class="muted small">${esc(fmtDate(o.createdAt))}</span></summary>
+        <summary><strong>#${esc(o.id.slice(0, 8).toUpperCase())}</strong><span>${esc(o.customer?.name)}</span><span>${brl(o.total)}</span>${statusBadge(o.status)}<span class="muted small">${esc(fmtDate(o.createdAt))}</span><span class="disclosure-icon" aria-hidden="true"></span></summary>
         <div class="order-body">
           <p><strong>Contato:</strong> ${esc(o.customer?.phone)}<br><strong>Entrega:</strong> ${esc(o.customer?.address)}${o.customer?.cep ? `, CEP ${esc(o.customer.cep)}` : ''}</p>
           ${o.shippingEstimate ? `<p><strong>Estimativa mostrada ao cliente:</strong> ${brl(o.shippingEstimate.cents)}, ${o.shippingEstimate.minDays} a ${o.shippingEstimate.maxDays} dias</p>` : ''}
